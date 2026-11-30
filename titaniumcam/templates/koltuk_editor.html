@@ -1,10 +1,16 @@
-{% extends "base.html" %}
+{% extends taban %}
 {% block title %}{{ r.ad }} — Koltuk iskeleti{% endblock %}
 {% block content %}
-<a href="/titaniumcam/koltuk" class="text-blue-600 text-sm">← Koltuk projeleri</a>
+<a href="{{ kok }}" class="text-blue-600 text-sm">← {{ 'Koltuk tasarımlarım' if musteri else 'Koltuk projeleri' }}</a>
+{% if mesaj %}<div class="bg-emerald-50 text-emerald-800 rounded-lg px-4 py-3 mt-2 text-sm font-medium">{{ mesaj }}</div>{% endif %}
 <div class="flex flex-wrap items-center justify-between gap-3 mt-1 mb-4">
   <input id="ad" value="{{ r.ad }}" maxlength="80" class="text-2xl font-bold bg-transparent border-b border-transparent hover:border-slate-300 focus:border-emerald-500 outline-none min-w-0 flex-1">
-  <a id="indir" href="/titaniumcam/koltuk/{{ r.id }}/dxf.zip" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2.5 font-semibold whitespace-nowrap">⬇ CNC dosyalarını indir (DXF)</a>
+  {% if musteri %}
+    {% if r.durum == 'talep' %}<span id="indir" class="bg-emerald-100 text-emerald-800 rounded-lg px-4 py-2.5 font-semibold whitespace-nowrap">✓ Teklif istendi</span>
+    {% else %}<a id="indir" href="#talep" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2.5 font-semibold whitespace-nowrap">Teklif iste →</a>{% endif %}
+  {% else %}
+  <a id="indir" href="{{ kok }}/{{ r.id }}/dxf.zip" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2.5 font-semibold whitespace-nowrap">⬇ CNC dosyalarını indir (DXF)</a>
+  {% endif %}
 </div>
 <div id="hata" class="hidden bg-red-50 text-red-700 rounded-lg px-4 py-2 mb-3 text-sm"></div>
 
@@ -15,7 +21,7 @@
         <div class="flex gap-1 text-sm" id="sekmeler">
           <button data-s="uc" class="sekme px-3 py-1.5 rounded-lg font-semibold bg-slate-900 text-white">3B iskelet</button>
           <button data-s="plan" class="sekme px-3 py-1.5 rounded-lg font-semibold text-slate-600">Plan</button>
-          <button data-s="plaka" class="sekme px-3 py-1.5 rounded-lg font-semibold text-slate-600">Plakalar</button>
+          {% if not musteri %}<button data-s="plaka" class="sekme px-3 py-1.5 rounded-lg font-semibold text-slate-600">Plakalar</button>{% endif %}
         </div>
         <label class="text-sm flex items-center gap-2 text-slate-600" id="dosemeKutu"><input type="checkbox" id="doseme" checked> Döşemeyi göster</label>
       </div>
@@ -27,7 +33,7 @@
       <div id="g-plaka" class="hidden p-3 bg-slate-50 space-y-3"></div>
     </div>
     <div id="ozet" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"></div>
-    <div class="bg-white rounded-xl shadow mt-4 overflow-x-auto">
+    <div class="bg-white rounded-xl shadow mt-4 overflow-x-auto {{ 'hidden' if musteri }}">
       <table class="w-full text-sm"><thead class="bg-slate-50 text-slate-500"><tr><th class="text-left p-2">Kod</th><th class="text-left p-2">Parça</th><th class="text-right p-2">Ölçü (mm)</th></tr></thead>
         <tbody id="liste"></tbody></table>
     </div>
@@ -36,10 +42,18 @@
   <aside class="space-y-4">
     {% if r.foto %}
     <div class="bg-white rounded-xl shadow overflow-hidden">
-      <img src="/titaniumcam/koltuk/foto/{{ r.foto }}" alt="Koltuk fotoğrafı" class="w-full max-h-64 object-contain bg-slate-100">
+      <img src="{{ kok }}/foto/{{ r.foto }}" alt="Koltuk fotoğrafı" class="w-full max-h-64 object-contain bg-slate-100">
     </div>
     {% endif %}
     {% if r.ai_not %}<div class="bg-violet-50 text-violet-900 rounded-xl px-4 py-3 text-sm">✨ {{ r.ai_not }}</div>{% endif %}
+    {% if not musteri and r.sahip %}
+    <div class="bg-white rounded-xl shadow px-4 py-3 text-sm">
+      <div class="font-semibold">Müşteri: {{ 'misafir' if r.sahip.startswith('guest:') else r.sahip }}</div>
+      {% if r.durum == 'talep' %}<div class="text-emerald-700 font-medium mt-1">✓ Teklif istedi · {{ r.talep_at[:16] }}</div>
+        {% if r.musteri_not %}<div class="text-slate-600 mt-1">Not: {{ r.musteri_not }}</div>{% endif %}
+      {% else %}<div class="text-slate-500 mt-1">Henüz teklif istemedi (taslak).</div>{% endif %}
+    </div>
+    {% endif %}
     <form id="form" class="bg-white rounded-xl shadow p-4 space-y-4 text-sm" onsubmit="return false">
       {% for baslik, alanlar in GRUPLAR %}
       <div>
@@ -54,18 +68,26 @@
       </div>
       {% endfor %}
       <p class="text-xs text-slate-400">Dış ölçüler döşenmiş koltuğun ölçüleridir; iskelet, kaplama payı ve oturum süngeri kadar içeridedir.
-        Yazılım mukavemet hesabı yapmaz; ilk üretimde deneyin.</p>
+        {% if not musteri %}Yazılım mukavemet hesabı yapmaz; ilk üretimde deneyin.{% endif %}</p>
     </form>
+    {% if musteri and r.durum != 'talep' %}
+    <form id="talep" method="post" action="{{ kok }}/{{ r.id }}/talep" class="bg-white rounded-xl shadow p-4 space-y-2 text-sm">
+      <div class="font-semibold">Bu koltuk için teklif isteyin</div>
+      <p class="text-slate-500">Tasarımınız firmamıza iletilir; ölçü, kumaş ve fiyat için size dönüş yapılır.{% if not cust %} Teklif için giriş yapmanız istenir.{% endif %}</p>
+      <textarea name="not" rows="2" maxlength="600" placeholder="Notunuz — ör. kumaş rengi, teslim yeri, adet" class="border rounded-lg px-3 py-2 w-full"></textarea>
+      <button class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-lg py-2.5">Teklif iste</button>
+    </form>
+    <form method="post" action="{{ kok }}/{{ r.id }}/sil" onsubmit="return confirm('Bu tasarım silinsin mi?')" class="text-center">
+      <button class="text-xs text-red-500 hover:underline">Tasarımı sil</button></form>
+    {% endif %}
   </aside>
 </div>
-{% endblock %}
-{% block scripts %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
 <script>
 (() => {
-  const ID = {{ r.id }}, $ = id => document.getElementById(id), T = window.THREE;
+  const ID = {{ r.id }}, KOK = {{ kok|tojson }}, KILITLI = {{ 'true' if musteri and r.durum == 'talep' else 'false' }}, MUSTERI = {{ 'true' if musteri else 'false' }}, $ = id => document.getElementById(id), T = window.THREE;
   const NS = 'http://www.w3.org/2000/svg';
   let M = null, sekme = 'uc', bekle = null, sira = 0;
   const el = (ad, o = {}, ust) => { const e = document.createElementNS(NS, ad); for (const k in o) e.setAttribute(k, o[k]); if (ust) ust.appendChild(e); return e; };
@@ -74,10 +96,13 @@
 
   async function hesapla() {
     const n = ++sira;
-    const r = await fetch(`/titaniumcam/koltuk/${ID}/hesapla`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+    const r = await fetch(`${KOK}/${ID}/hesapla`, {method: 'POST', headers: {'Content-Type': 'application/json'},
                                                              body: JSON.stringify({p: degerler(), ad: $('ad').value})});
     const d = await r.json();
     if (n !== sira) return;
+    if (r.status === 409 && !M) {                    // teklif istenmiş proje: yalnız görüntülenir
+      const g = await fetch(`${KOK}/${ID}/goster`); if (g.ok) { M = await g.json(); ciz(); } return;
+    }
     $('hata').classList.toggle('hidden', r.ok);
     $('indir').classList.toggle('opacity-40', !r.ok); $('indir').classList.toggle('pointer-events-none', !r.ok);
     if (!r.ok) { $('hata').textContent = d.error || 'Hesaplanamadı'; return; }
@@ -86,12 +111,17 @@
     ciz();
   }
   const planla = () => { clearTimeout(bekle); bekle = setTimeout(hesapla, 350); };
-  $('form').addEventListener('input', planla);
-  $('ad').addEventListener('change', hesapla);
+  if (KILITLI) { $('form').querySelectorAll('input').forEach(i => i.disabled = true); $('ad').disabled = true; }
+  else { $('form').addEventListener('input', planla); $('ad').addEventListener('change', hesapla); }
 
   // ── özet + liste ──
   function ozet() {
     const o = M.ozet, k = M.kotlar;
+    if (MUSTERI) {                                   // müşteri: yalnız koltuğun dış ölçüleri
+      $('ozet').innerHTML = [['Boy', M.p.boy / 10 + ' cm'], ['Derinlik', M.p.derinlik / 10 + ' cm'], ['Sırt yüksekliği', M.p.sirt_yuk / 10 + ' cm'], ['Oturum yüksekliği', M.p.oturum_yuk / 10 + ' cm']]
+        .map(([a, b]) => `<div class="bg-white rounded-xl shadow p-3"><div class="text-xs text-slate-500">${a}</div><div class="text-lg font-bold">${b}</div></div>`).join('');
+      return;
+    }
     $('ozet').innerHTML = [['Parça', o.parca], ['Dikme', o.dikme], ['Plaka', `${o.plaka} × ${M.p.plaka_boy}×${M.p.plaka_en}`], ['Net alan', o.alan_m2 + ' m²']]
       .map(([a, b]) => `<div class="bg-white rounded-xl shadow p-3"><div class="text-xs text-slate-500">${a}</div><div class="text-lg font-bold">${b}</div></div>`).join('') +
       `<div class="col-span-2 sm:col-span-4 text-xs text-slate-500">İskelet kotları (yerden): taban kuşağı altı ${k.taban} · oturum kuşağı üstü ${k.oturum} · sırt kuşağı üstü ${k.sirt} mm</div>`;
@@ -123,6 +153,7 @@
     const k = M.p.boy - M.p.derinlik, tx = k * 0.25 * M.p.asimetri / 100, ty = -M.p.ok;
     const tut = el('circle', {cx: tx, cy: ty, r: 46, fill: '#10b981', stroke: '#fff', 'stroke-width': 10, style: 'cursor:grab'}, s);
     const svgNokta = e => { const p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(s.getScreenCTM().inverse()); };
+    if (KILITLI) { tut.remove(); return; }
     tut.addEventListener('pointerdown', e => { tut.setPointerCapture(e.pointerId); tut.style.cursor = 'grabbing'; e.preventDefault(); });
     tut.addEventListener('pointermove', e => {
       if (!tut.hasPointerCapture(e.pointerId)) return;

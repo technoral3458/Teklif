@@ -24,7 +24,10 @@
   </div>
 </form>
 
-<h2 class="font-semibold text-lg mb-2">Projeler</h2>
+<div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+  <h2 class="font-semibold text-lg">Projeler {% if talep %}<span class="text-sm font-semibold bg-emerald-100 text-emerald-800 rounded-full px-2.5 py-1 align-middle">{{ talep }} teklif isteği</span>{% endif %}</h2>
+  <a href="/koltuk" target="_blank" class="text-sm text-blue-600">Müşteri sayfasını aç ↗</a>
+</div>
 <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
   {% for r in projeler %}
   <div class="bg-white rounded-xl shadow overflow-hidden flex flex-col">
@@ -33,6 +36,10 @@
       {% else %}<div class="w-full h-full grid place-items-center text-5xl">🛋️</div>{% endif %}</a>
     <div class="p-4 flex-1 flex flex-col">
       <a href="/titaniumcam/koltuk/{{ r.id }}" class="font-semibold hover:text-emerald-700">{{ r.ad }}</a>
+      {% if r.sahip %}<div class="text-xs mt-1">
+        <span class="rounded-full px-2 py-0.5 font-semibold {{ 'bg-emerald-100 text-emerald-800' if r.durum == 'talep' else 'bg-slate-100 text-slate-600' }}">{{ '✓ Teklif istedi' if r.durum == 'talep' else 'Müşteri taslağı' }}</span>
+        <span class="text-slate-500">{{ 'misafir' if r.sahip.startswith('guest:') else r.sahip }}</span>
+        {% if r.musteri_not %}<div class="text-slate-600 mt-1">Not: {{ r.musteri_not }}</div>{% endif %}</div>{% endif %}
       <div class="text-xs text-slate-500 mt-1">{{ '%g'|format(r.p.boy) }} × {{ '%g'|format(r.p.derinlik) }} × {{ '%g'|format(r.p.sirt_yuk) }} mm · ok {{ '%g'|format(r.p.ok) }} · {{ r.updated_at[:16] }}</div>
       <div class="flex gap-2 mt-auto pt-3 text-sm">
         <a href="/titaniumcam/koltuk/{{ r.id }}" class="flex-1 text-center bg-slate-900 text-white rounded-lg px-3 py-2 font-semibold">Aç</a>

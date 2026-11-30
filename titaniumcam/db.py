@@ -200,6 +200,10 @@ MIGRATIONS = [
     ("kabin_model", "maliyet_json", "TEXT DEFAULT ''"),      # motorun maliyet miktarları
     ("kabin_taslak", "stand_id", "INTEGER DEFAULT 0"),       # fuar standının modülü
     ("cabinet_orders", "stand_json", "TEXT DEFAULT ''"),     # siparişteki standlar (kabin dışı kalemler dahil)
+    ("koltuk_proje", "sahip", "TEXT DEFAULT ''"),            # müşteri / misafir anahtarı ('' = yöneticinin projesi)
+    ("koltuk_proje", "durum", "TEXT DEFAULT ''"),            # '' taslak | 'talep' (müşteri teklif istedi)
+    ("koltuk_proje", "musteri_not", "TEXT DEFAULT ''"),
+    ("koltuk_proje", "talep_at", "TEXT DEFAULT ''"),
 ]
 
 # Kaldırılan eski sistemin tabloları (maliyet, kapak modelleri, nesting, Vardar, eski mağaza / konfigüratör)

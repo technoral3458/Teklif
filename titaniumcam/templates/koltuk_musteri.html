@@ -1,0 +1,43 @@
+{% extends "magaza_base.html" %}
+{% block title %}Koltuk tasarla — {{ firma().ad }}{% endblock %}
+{% block content %}
+<section class="rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 text-white px-6 py-8 sm:px-10 sm:py-10 mb-6 relative overflow-hidden">
+  <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-emerald-500/20 blur-2xl"></div>
+  <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight mb-2 relative">Hayalinizdeki koltuğu tasarlayın</h1>
+  <p class="text-slate-300 max-w-2xl relative">Beğendiğiniz koltuğun fotoğrafını yükleyin, boyunu yazın. Biçimini ekranda görün; kavisini ve ölçülerini kendinize göre
+    ayarlayın, sonra teklif isteyin. Kavisli, hilal ve düz modeller için.</p>
+</section>
+{% if mesaj %}<div class="bg-amber-50 text-amber-800 rounded-xl px-4 py-3 mb-4 text-sm">{{ mesaj }}</div>{% endif %}
+
+<form method="post" action="/koltuk/yeni" enctype="multipart/form-data" class="bg-white rounded-2xl border p-5 sm:p-6 mb-8 grid sm:grid-cols-2 lg:grid-cols-4 gap-4 items-end text-sm"
+      onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='⏳ Fotoğraf inceleniyor…'">
+  <label class="sm:col-span-2 block font-medium">Koltuk fotoğrafı <span class="font-normal text-slate-400">(isteğe bağlı)</span>
+    <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" class="mt-1 block w-full border rounded-xl px-3 py-2.5 bg-white font-normal"></label>
+  <label class="block font-medium">Boy — uçtan uca (cm)
+    <input name="boy" required inputmode="decimal" placeholder="300" class="mt-1 border rounded-xl px-3 py-2.5 w-full text-lg font-semibold"></label>
+  <label class="block font-medium">Sırt yüksekliği (cm) <span class="font-normal text-slate-400">biliyorsanız</span>
+    <input name="yukseklik" inputmode="decimal" placeholder="75" class="mt-1 border rounded-xl px-3 py-2.5 w-full"></label>
+  <div class="sm:col-span-2 lg:col-span-4">
+    <button class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-2xl px-8 py-3.5 text-lg disabled:opacity-60">✨ Koltuğu tasarla</button>
+    <span class="block sm:inline sm:ml-3 mt-2 sm:mt-0 text-xs text-slate-400">Üyelik gerekmez · giriş yalnız teklif isterken</span>
+  </div>
+</form>
+
+{% if projeler %}
+<h2 class="text-xl font-bold mb-3">Tasarımlarınız</h2>
+<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4 mb-8">
+  {% for r in projeler %}
+  <a href="/koltuk/{{ r.id }}" class="bg-white rounded-2xl border overflow-hidden hover:shadow-lg transition">
+    <div class="bg-slate-100 aspect-[16/9]">
+      {% if r.foto %}<img src="/koltuk/foto/{{ r.foto }}" alt="" class="w-full h-full object-cover">
+      {% else %}<div class="w-full h-full grid place-items-center text-5xl">🛋️</div>{% endif %}</div>
+    <div class="p-4">
+      <div class="font-semibold">{{ r.ad }}</div>
+      <div class="text-xs text-slate-500 mt-1">{{ '%g'|format(r.p.boy / 10) }} × {{ '%g'|format(r.p.derinlik / 10) }} × {{ '%g'|format(r.p.sirt_yuk / 10) }} cm</div>
+      <div class="text-xs mt-2 font-semibold {{ 'text-emerald-700' if r.durum == 'talep' else 'text-slate-400' }}">{{ '✓ Teklif istendi' if r.durum == 'talep' else 'Taslak — düzenlemek için dokunun' }}</div>
+    </div>
+  </a>
+  {% endfor %}
+</div>
+{% endif %}
+{% endblock %}

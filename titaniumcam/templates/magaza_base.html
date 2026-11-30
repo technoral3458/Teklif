@@ -16,8 +16,8 @@
       <nav class="flex items-center gap-1 sm:gap-2 text-sm whitespace-nowrap w-full sm:w-auto overflow-x-auto -mx-1 px-1">
         <a href="/" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav in ('/', '/magaza') %}font-semibold text-emerald-700{% endif %}">Dolap tasarla</a>
         <a href="/kabin/sifirdan" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/kabin/sifirdan') %}font-semibold text-emerald-700{% endif %}">Sıfırdan tasarla</a>
+        <a href="/koltuk" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/koltuk') %}font-semibold text-emerald-700{% endif %}">Koltuk tasarla</a>
         {% if request.state.user %}{# yalnız yönetici oturumu açıkken: müşteri görmez #}
-        <a href="/titaniumcam/koltuk" class="px-3 py-2 rounded-lg hover:bg-slate-100 text-violet-700 font-medium">🛋️ Koltuk</a>
         <a href="/titaniumcam/admin" class="px-3 py-2 rounded-lg hover:bg-slate-100 text-violet-700 font-medium">⚙️ Yönetim</a>
         {% endif %}
         {% if stand_acik %}<a href="/stand" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/stand') %}font-semibold text-emerald-700{% endif %}">Stand tasarla</a>{% endif %}

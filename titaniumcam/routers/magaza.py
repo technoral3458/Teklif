@@ -64,6 +64,7 @@ def _absorb_guest_cart(request: Request, username: str):
         db.execute("UPDATE kabin_taslak SET musteri=? WHERE musteri=?",
                    (username, f"guest:{token}"))
         db.execute("UPDATE stand_proje SET sahip=? WHERE sahip=?", (username, f"guest:{token}"))
+        db.execute("UPDATE koltuk_proje SET sahip=? WHERE sahip=?", (username, f"guest:{token}"))
 
 
 def _ctx(request, cust, **extra):
@@ -104,7 +105,7 @@ async def kayit_submit(request: Request, full_name: str = Form(...), phone: str 
         "VALUES (?,?, 'customer', ?, ?, ?)",
         (username, hash_password(password), full_name.strip(), username, phone.strip()))
     _absorb_guest_cart(request, username)
-    resp = RedirectResponse(next if next.startswith("/magaza") else "/magaza", status_code=303)
+    resp = RedirectResponse(_guvenli_sonraki(next, "/magaza"), status_code=303)
     resp.set_cookie(CUST_COOKIE, sign_session(username), httponly=True,
                     samesite="lax", max_age=60 * 60 * 24 * 30)
     resp.delete_cookie(GUEST_COOKIE)
@@ -126,7 +127,7 @@ async def giris_submit(request: Request, username: str = Form(...), password: st
     u = db.one("SELECT * FROM membrane_users WHERE username=? AND role='customer'", (username,))
     if u and verify_password(password, u["password_hash"]):
         _absorb_guest_cart(request, username)
-        resp = RedirectResponse(next if next.startswith("/magaza") else "/magaza", status_code=303)
+        resp = RedirectResponse(_guvenli_sonraki(next, "/magaza"), status_code=303)
         resp.set_cookie(CUST_COOKIE, sign_session(username), httponly=True,
                         samesite="lax", max_age=60 * 60 * 24 * 30)
         resp.delete_cookie(GUEST_COOKIE)
@@ -143,7 +144,7 @@ async def cikis():
 
 
 def _guvenli_sonraki(next_url, varsayilan="/"):
-    return next_url if isinstance(next_url, str) and (next_url == "/" or next_url.startswith(("/magaza", "/kabin"))) \
+    return next_url if isinstance(next_url, str) and (next_url == "/" or next_url.startswith(("/magaza", "/kabin", "/koltuk"))) \
         and not next_url.startswith("//") else varsayilan
 
 

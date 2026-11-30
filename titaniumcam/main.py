@@ -20,7 +20,7 @@ async def lifespan(app):
 app = FastAPI(title="Online Sipariş Sistemi", lifespan=lifespan)
 
 # Giriş gerektirmeyen yollar. /magaza ve /kabin kendi müşteri oturumunu ('csession') içeride denetler.
-PUBLIC_PATHS = ("/login", "/logout", "/static", "/magaza", "/kabin", "/stand",
+PUBLIC_PATHS = ("/login", "/logout", "/static", "/magaza", "/kabin", "/stand", "/koltuk",
                 "/api/titanium", "/gizlilik", "/kosullar")   # API: oturum değil Bearer anahtarı (routers/titanium_api.py)
 
 
@@ -73,6 +73,11 @@ app.include_router(stand_router)
 if koltuk_router is not None:
     app.include_router(koltuk_router)
 else:
+    @app.get("/koltuk")
+    @app.get("/koltuk/{yol:path}")
+    async def koltuk_kapali(yol: str = ""):
+        return RedirectResponse("/", status_code=303)
+
     @app.get("/titaniumcam/koltuk", response_class=HTMLResponse)
     @app.get("/titaniumcam/koltuk/{yol:path}", response_class=HTMLResponse)
     async def koltuk_eksik(yol: str = ""):

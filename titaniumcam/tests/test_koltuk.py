@@ -171,7 +171,8 @@ def test_koltuk_akisi(o, monkeypatch):
     assert m.get("/titaniumcam/koltuk/1/dxf.zip", follow_redirects=False).status_code == 303
     assert "Koltuk iskeleti" in a.get("/titaniumcam/admin").text
     # mağaza menüsünde Koltuk bağlantısı yalnız yönetici oturumunda görünür
-    assert "/titaniumcam/koltuk" in a.get("/").text and "/titaniumcam/koltuk" not in m.get("/").text
+    assert "Koltuk tasarla" in m.get("/").text and "/titaniumcam/admin" not in m.get("/").text
+    assert "/titaniumcam/admin" in a.get("/").text
     s = a.get("/titaniumcam/koltuk").text
     assert "İskeleti tasarla" in s and "Henüz koltuk projesi yok" in s
 
@@ -232,3 +233,69 @@ def test_koltuk_akisi(o, monkeypatch):
     a.post(f"/titaniumcam/koltuk/{pid4}/sil")
     assert not os.path.exists(os.path.join(o["RK"].FOTO_DIZIN, k2["foto"]))
     assert a.get(f"/titaniumcam/koltuk/{pid4}", follow_redirects=False).status_code == 303
+
+
+def test_musteri_koltuk_akisi(o):
+    db = o["db"]
+    c = o["TC"](o["app"])                                     # misafir
+    s = c.get("/koltuk").text
+    assert "Hayalinizdeki koltuğu tasarlayın" in s and "Koltuğu tasarla" in s
+    r = c.post("/koltuk/yeni", data={"boy": "300", "yukseklik": "80"}, files={"foto": ("k.png", PNG, "image/png")},
+               follow_redirects=False)
+    url = r.headers["location"]
+    pid = int(url.rsplit("/", 1)[1])
+    kayit = db.one("SELECT * FROM koltuk_proje WHERE id=?", (pid,))
+    p0 = json.loads(kayit["parametre_json"])
+    assert kayit["sahip"].startswith("guest:") and p0["boy"] == 3000 and p0["sirt_yuk"] == 800
+    s = c.get(url).text
+    assert "Teklif iste" in s and "dxf.zip" not in s and "Plakalar" not in s and 'name="plaka_boy"' not in s
+    assert 'name="takim"' not in s and 'name="ok"' in s and f"/koltuk/foto/{kayit['foto']}" in s
+    assert c.get(f"/koltuk/foto/{kayit['foto']}").content == PNG
+
+    # hesap: üretim ayarları müşteriden kabul edilmez, plaka yerleşimi gönderilmez
+    j = c.post(f"/koltuk/{pid}/hesapla", json={"p": {"ok": 400, "plaka_boy": 1000, "kalinlik": 12}}).json()
+    assert j["p"]["ok"] == 400 and j["p"]["plaka_boy"] == p0["plaka_boy"] and j["p"]["kalinlik"] == 18 and j["plakalar"] == []
+    assert j["parcalar"] and j["plan"]["dis"]
+    # CNC dosyası müşteriye yok; yönetici adresi giriş ister
+    assert c.get(f"/koltuk/{pid}/dxf.zip", follow_redirects=False).status_code in (404, 405)
+    assert c.get(f"/titaniumcam/koltuk/{pid}/dxf.zip", follow_redirects=False).headers["location"] == "/login"
+    # başkası göremez, değiştiremez
+    d = o["TC"](o["app"])
+    assert d.get(url, follow_redirects=False).headers["location"] == "/koltuk"
+    assert d.post(f"/koltuk/{pid}/hesapla", json={"p": {"ok": 0}}).status_code == 404
+    d.post(f"/koltuk/{pid}/sil")
+    assert db.one("SELECT 1 FROM koltuk_proje WHERE id=?", (pid,))
+
+    # teklif: giriş ister → üye olunca misafir projesi hesaba geçer
+    r = c.post(f"/koltuk/{pid}/talep", data={"not": "Krem buklet"}, follow_redirects=False)
+    assert r.headers["location"] == f"/magaza/giris?next=/koltuk/{pid}"
+    r = c.post("/magaza/kayit", data={"full_name": "Koltuk Müşteri", "username": "koltuk@x.com", "password": "1234",
+                                      "next": f"/koltuk/{pid}"}, follow_redirects=False)
+    assert r.headers["location"] == f"/koltuk/{pid}"
+    assert db.one("SELECT sahip FROM koltuk_proje WHERE id=?", (pid,))["sahip"] == "koltuk@x.com"
+    r = c.post(f"/koltuk/{pid}/talep", data={"not": "Krem buklet, 1 adet"}, follow_redirects=False)
+    assert "Teklif" in r.headers["location"]
+    kayit = db.one("SELECT * FROM koltuk_proje WHERE id=?", (pid,))
+    assert kayit["durum"] == "talep" and kayit["musteri_not"] == "Krem buklet, 1 adet" and kayit["talep_at"]
+    s = c.get(f"/koltuk/{pid}").text
+    assert "Teklif istendi" in s and 'action="/koltuk/%d/talep"' % pid not in s
+    # teklif istenince kilitlenir: değişmez, silinmez; görüntülenir
+    assert c.post(f"/koltuk/{pid}/hesapla", json={"p": {"ok": 0}}).status_code == 409
+    assert c.get(f"/koltuk/{pid}/goster").json()["p"]["ok"] == 400
+    c.post(f"/koltuk/{pid}/sil")
+    assert db.one("SELECT 1 FROM koltuk_proje WHERE id=?", (pid,))
+
+    # yönetici: talep listede, notuyla; DXF indirir
+    a = o["admin"]
+    s = a.get("/titaniumcam/koltuk").text
+    assert "1 teklif isteği" in s and "koltuk@x.com" in s and "Krem buklet, 1 adet" in s
+    s = a.get(f"/titaniumcam/koltuk/{pid}").text
+    assert "Müşteri: koltuk@x.com" in s and "Teklif istedi" in s and "dxf.zip" in s and "Plakalar" in s
+    assert a.get(f"/titaniumcam/koltuk/{pid}/dxf.zip").status_code == 200
+
+    # hız sınırı (saatte 6 yeni proje)
+    e = o["TC"](o["app"])
+    for _ in range(6):
+        assert e.post("/koltuk/yeni", data={"boy": "250"}, follow_redirects=False).headers["location"].startswith("/koltuk/")
+    from urllib.parse import unquote
+    assert "sık" in unquote(e.post("/koltuk/yeni", data={"boy": "250"}, follow_redirects=False).headers["location"])
