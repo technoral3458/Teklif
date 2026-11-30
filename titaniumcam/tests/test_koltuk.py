@@ -170,6 +170,8 @@ def test_koltuk_akisi(o, monkeypatch):
     assert m.get("/titaniumcam/koltuk", follow_redirects=False).headers["location"] == "/login"
     assert m.get("/titaniumcam/koltuk/1/dxf.zip", follow_redirects=False).status_code == 303
     assert "Koltuk iskeleti" in a.get("/titaniumcam/admin").text
+    # mağaza menüsünde Koltuk bağlantısı yalnız yönetici oturumunda görünür
+    assert "/titaniumcam/koltuk" in a.get("/").text and "/titaniumcam/koltuk" not in m.get("/").text
     s = a.get("/titaniumcam/koltuk").text
     assert "İskeleti tasarla" in s and "Henüz koltuk projesi yok" in s
 
