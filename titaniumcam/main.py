@@ -51,7 +51,17 @@ from routers.titanium_api import router as titanium_router  # noqa: E402
 from routers.ayarlar import router as ayarlar_router  # noqa: E402
 from routers.acil_lisans import router as acil_router  # noqa: E402
 from routers.stand import router as stand_router  # noqa: E402
-from routers.koltuk import router as koltuk_router  # noqa: E402
+
+# Koltuk bölümü ek kütüphane (shapely) ister. Kurulu değilse site yine açılır; yalnız bu bölüm
+# "kütüphane eksik" uyarısı gösterir (çözüm: venv/bin/pip install -r requirements.txt).
+try:
+    import routers.koltuk  # noqa: E402
+    koltuk_router = routers.koltuk.router
+    KOLTUK_HATA = ""
+except ImportError as _e:
+    import logging
+    logging.getLogger("koltuk").error("Koltuk bölümü yüklenemedi: %s", _e)
+    koltuk_router, KOLTUK_HATA = None, str(_e)
 
 app.include_router(auth_router)
 app.include_router(magaza_router)
@@ -60,16 +70,27 @@ app.include_router(titanium_router)
 app.include_router(ayarlar_router)
 app.include_router(acil_router)
 app.include_router(stand_router)
-app.include_router(koltuk_router)
+if koltuk_router is not None:
+    app.include_router(koltuk_router)
+else:
+    @app.get("/titaniumcam/koltuk", response_class=HTMLResponse)
+    @app.get("/titaniumcam/koltuk/{yol:path}", response_class=HTMLResponse)
+    async def koltuk_eksik(yol: str = ""):
+        return HTMLResponse(
+            "<meta charset='utf-8'><body style='font-family:system-ui;max-width:640px;margin:60px auto;padding:0 16px'>"
+            "<h2>Koltuk bölümü için bir kütüphane eksik</h2><p>Sunucuda şu komutu çalıştırın, sonra sayfayı yenileyin:</p>"
+            "<pre style='background:#f1f5f9;padding:12px;border-radius:8px;white-space:pre-wrap'>cd /opt/titaniumcam/Teklif &amp;&amp; "
+            "titaniumcam/venv/bin/pip install -r titaniumcam/requirements.txt &amp;&amp; systemctl restart titaniumcam</pre>"
+            "<p><a href='/titaniumcam/admin'>← Yönetici</a></p></body>", status_code=503)
 
 
 # Firma adı (Ayarlar → Firma) tüm şablonlarda {{ firma().ad }} olarak kullanılır
 import routers.auth_routes  # noqa: E402,F401
-import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand, routers.koltuk  # noqa: E402,F401
+import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand  # noqa: E402,F401
 from routers.kabin import firma_bilgisi  # noqa: E402
 
 for _m in (routers.auth_routes, routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans,
-           routers.stand, routers.koltuk):
+           routers.stand) + ((routers.koltuk,) if koltuk_router is not None else ()):
     _m.templates.env.globals["firma"] = firma_bilgisi
 
 # Ana sayfa = mağaza (müşteri vitrini). Yönetim: /login → /titaniumcam/kabin
