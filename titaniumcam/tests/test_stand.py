@@ -34,6 +34,7 @@ async def sahte_islem(kabin, islemler, rol, izinler):
     for i in islemler:
         if i["tip"] == "yeni":
             k = {"sablon": i["sablon"], "en": 600, "boy": 720, "derinlik": 560, "adet": 1, "uid": 1, "ops": []}
+            k.update({f: i[f] for f in ("en", "boy", "derinlik") if f in i})
         elif i["tip"] == "olcu":
             k.update({f: i[f] for f in ("en", "boy", "derinlik") if f in i})
         elif i["tip"] == "ozellik" and "adet" in i.get("alanlar", {}):
@@ -46,7 +47,11 @@ async def sahte_islem(kabin, islemler, rol, izinler):
 
 
 async def sahte_bilgi(yenile=False):
-    return {"kabin_sablonlari": [{"ad": "Alt Dolap"}, {"ad": "Boy Dolap"}], "malzemeler": []}
+    return {"kabin_sablonlari": [{"ad": "Alt Dolap", "en": 600, "boy": 860, "derinlik": 560},
+                                 {"ad": "Ust Dolap", "en": 600, "boy": 720, "derinlik": 320},
+                                 {"ad": "Boy Dolap", "en": 600, "boy": 2100, "derinlik": 560}],
+            "malzemeler": [], "bantlar": [], "raylar": [], "menteseler": [], "arkaliklar": [], "kulplar": {},
+            "eleman_sablonlari": {}}
 
 
 @pytest.fixture(scope="module")
@@ -63,6 +68,13 @@ def o():
     admin = TestClient(main.app)
     assert admin.post("/login", data={"username": "admin", "password": "admin123"},
                       follow_redirects=False).status_code == 303
+    # stand bölümü varsayılan kapalı: müşteri göremez
+    m = TestClient(main.app)
+    assert "Stand tasarla" not in m.get("/").text and "Sıfırdan tasarla" in m.get("/").text
+    assert m.get("/stand", follow_redirects=False).headers["location"] == "/"
+    assert m.post("/stand/uret", data={"en": "6"}, follow_redirects=False).headers["location"] == "/"
+    admin.post("/titaniumcam/stand/ayar", data={"acik": "1", "ai": "1"})     # testler için aç
+    assert "Stand tasarla" in m.get("/").text
     return {"db": db, "app": main.app, "TC": TestClient, "admin": admin}
 
 
@@ -259,7 +271,8 @@ def test_yonetici_ayar_ve_ai(o, monkeypatch):
 
     # kapalıyken müşteri üretemez
     a.post("/titaniumcam/stand/ayar", data={"ai": "1"})
-    assert "şu an kapalı" in o["TC"](o["app"]).post("/stand/uret", data=FORM).text
+    assert o["TC"](o["app"]).post("/stand/uret", data=FORM, follow_redirects=False).headers["location"] == "/"
+    assert "mağazada kapalı" in a.get("/titaniumcam/stand").text
     a.post("/titaniumcam/stand/ayar", data={"ai": "1", "acik": "1", "anahtar_sil": "1"})
     assert ai_anahtari() == ""
 
@@ -466,3 +479,33 @@ def test_logo_yukleme(o):
     assert st["logo"] == f"/stand/logo/{ad}" and st["girdi"]["yapi"]["banner"]
     assert f"Logo dosyası: /stand/logo/{ad}" in od["note"] and "Truss tavan" in od["note"]
     assert "Logoyu indir" in o["admin"].get(f"/titaniumcam/kabin/siparis/{od['id']}").text
+
+
+
+def test_sifirdan_tasarla(o):
+    c = o["TC"](o["app"])
+    s = c.get("/kabin/sifirdan").text
+    assert "Dolabınızı sıfırdan tasarlayın" in s and s.count('name="sablon"') == 3
+    assert "Yerden tavana dolap" in s and "Duvara asılan dolap" in s and "2100 × 600 × 560" in s
+    assert c.get("/kabin/yeni", follow_redirects=False).headers["location"] == "/kabin/sifirdan"
+    r = c.post("/kabin/yeni", data={"sablon": "Boy Dolap"}, follow_redirects=False)
+    assert r.status_code == 303 and r.headers["location"].startswith("/kabin/t/")
+    t = o["db"].one("SELECT * FROM kabin_taslak WHERE id=?", (int(r.headers["location"].rsplit("/", 1)[1]),))
+    assert t["sablon"] == "Boy Dolap" and json.loads(t["kabin_json"])["boy"] == 2100
+    # yöneticinin müşteriye kapattığı şablon listede görünmez
+    o["db"].execute("INSERT OR REPLACE INTO kabin_tanim (tur, kod, fiyat, acik) VALUES ('sablon', 'Ust Dolap', 0, 0)")
+    s = c.get("/kabin/sifirdan").text
+    assert s.count('name="sablon"') == 2 and "Ust Dolap" not in s
+    o["db"].execute("DELETE FROM kabin_tanim WHERE kod='Ust Dolap'")
+
+
+def test_hazir_katalog_yeni_modeller():
+    import hazir_katalog as HK
+    adlar = {m["ad"]: m for m in HK.MODELLER}
+    for ad in ("Vestiyer 100 cm", "Banyo Lavabo Dolabı 80 cm", "Mutfak Üst Dolap 60 cm", "TV Ünitesi 200 cm Çekmeceli",
+               "Çalışma Masası 120 cm", "Konsol Masa 100 cm"):
+        assert ad in adlar
+    assert len(adlar) == len(HK.MODELLER)
+    assert {m["kategori"] for m in HK.MODELLER} >= {"Antre", "Banyo", "Mutfak", "Salon", "Çalışma odası"}
+    for m in HK.MODELLER:                 # her tarif motorun bildiği şablonla ve ölçüyle başlar
+        assert m["sablon"] in ("Alt Dolap", "Ust Dolap", "Boy Dolap") and m["adimlar"][0]["tip"] == "olcu"

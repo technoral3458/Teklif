@@ -560,12 +560,47 @@ async def kabin_ana(request: Request, hata: str = ""):
 
 @router.get("/kabin/yeni")
 async def kabin_yeni_sayfa():
-    return RedirectResponse("/#kabinler", status_code=303)       # müşteri yalnız katalogdan başlar
+    return RedirectResponse("/kabin/sifirdan", status_code=303)
+
+
+_SIFIR_ONIZLEME = {}      # (şablon, tanım sürümü) → boş kabinin 3B görseli
+
+
+SABLON_ACIKLAMA = (("ust", "Duvara asılan dolap: mutfak üst dolabı, banyo dolabı, raf ünitesi."),
+                   ("boy", "Yerden tavana dolap: gardırop, kiler, kitaplık, vestiyer."),
+                   ("alt", "Yere basan dolap: mutfak alt dolabı, komodin, şifonyer, TV ünitesi."))
+
+
+@router.get("/kabin/sifirdan", response_class=HTMLResponse)
+async def kabin_sifirdan(request: Request):
+    """Sıfırdan dolap: müşteri boş bir şablondan (alt / üst / boy dolap…) başlar, her şeyi kendisi ekler."""
+    cust = current_customer(request)
+    sablonlar, gorunum, hata = [], {}, ""
+    try:
+        bil = await KI.bilgi()
+        gorunum = gorunumler(bil)
+        for s in musteri_bilgisi(bil)["kabin_sablonlari"]:
+            sn = sinirlar(s["ad"])
+            olc = {f: min(max(float(s[f]), sn[f][0]), sn[f][1]) for f in ("en", "boy", "derinlik")}
+            anahtar = (s["ad"], bil.get("tanim_surumu", ""), tuple(olc.values()))
+            if anahtar not in _SIFIR_ONIZLEME:
+                try:
+                    v = await KI.islem(None, [{"tip": "yeni", "sablon": s["ad"], **olc}], "musteri", izinler("musteri"))
+                    _SIFIR_ONIZLEME[anahtar] = _gorsel(v, s["ad"])
+                except KI.ServisHatasi:
+                    _SIFIR_ONIZLEME[anahtar] = None
+            ad = s["ad"].lower().replace("ü", "u")
+            ac = next((a for k, a in SABLON_ACIKLAMA if ad.startswith(k)), "Boş gövde; raf, bölme, kapak ve çekmeceyi siz ekleyin.")
+            sablonlar.append({"ad": s["ad"], "olcu": olc, "aciklama": ac, "gorsel": _SIFIR_ONIZLEME[anahtar]})
+    except KI.ServisHatasi as e:
+        hata = e.mesaj
+    return templates.TemplateResponse(request, "kabin_sifirdan.html", _musteri_ctx(
+        request, cust, sablonlar=sablonlar, gorunum=gorunum, hata=hata))
 
 
 @router.post("/kabin/yeni")
 async def kabin_yeni(request: Request, sablon: str = Form(""), model: int = Form(0)):
-    """Müşteri dolabı: yöneticinin yayınladığı kabinden (vitrin). Boş şablon yalnız iç kullanım / testler içindir."""
+    """Müşteri dolabı: yöneticinin yayınladığı kabinden (vitrin) ya da boş şablondan (Sıfırdan tasarla)."""
     cust = current_customer(request)
     yeni_token = None
     if cust:

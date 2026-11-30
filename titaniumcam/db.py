@@ -207,6 +207,15 @@ def _migrate(conn):
             conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
         except sqlite3.OperationalError:
             pass  # kolon zaten var
+    # fuar standı bölümü bir kez kapatılır (yönetici sonradan Stand tasarımı ekranından açabilir)
+    if not conn.execute("SELECT 1 FROM kabin_ayar WHERE anahtar='stand_kapat_v1'").fetchone():
+        r = conn.execute("SELECT deger FROM kabin_ayar WHERE anahtar='stand'").fetchone()
+        if r:
+            import json
+            a = json.loads(r[0] or "{}")
+            a["acik"] = False
+            conn.execute("UPDATE kabin_ayar SET deger=? WHERE anahtar='stand'", (json.dumps(a, ensure_ascii=False),))
+        conn.execute("INSERT INTO kabin_ayar (anahtar, deger) VALUES ('stand_kapat_v1', 'true')")
     # eski varsayılan firma adı → Titanium
     conn.execute("UPDATE kabin_ayar SET deger=? WHERE anahtar='firma' AND deger LIKE '%Ersan Mobilya%'",
                  ('{"ad": "Titanium"}',))

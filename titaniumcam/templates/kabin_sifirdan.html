@@ -1,0 +1,56 @@
+{% extends "magaza_base.html" %}
+{% block title %}Sıfırdan dolap tasarla — {{ firma().ad }}{% endblock %}
+{% block content %}
+<style>
+  .kabin-sahne { background: radial-gradient(120% 85% at 50% 30%, #fdfcfa 0%, #f1ede7 55%, #e2dcd2 100%); }
+  .kabin-sahne img { opacity: 0; transition: opacity .35s ease; }
+  .kabin-sahne img.hazir { opacity: 1; }
+  .kabin-sahne .iskelet { position: absolute; inset: 18% 26%; border-radius: 6px; background: linear-gradient(90deg, #ebe6de 0%, #f6f3ee 50%, #ebe6de 100%); background-size: 200% 100%; animation: parla 1.4s infinite linear; }
+  .kabin-sahne img.hazir + .iskelet { display: none; }
+  @keyframes parla { to { background-position: -200% 0; } }
+</style>
+
+<section class="rounded-3xl bg-gradient-to-br from-slate-900 to-slate-800 text-white px-6 py-8 sm:px-10 sm:py-10 mb-8 relative overflow-hidden">
+  <div class="absolute -right-16 -top-16 w-64 h-64 rounded-full bg-emerald-500/20 blur-2xl"></div>
+  <h1 class="text-3xl sm:text-4xl font-extrabold tracking-tight mb-2 relative">Dolabınızı sıfırdan tasarlayın</h1>
+  <p class="text-slate-300 max-w-2xl relative">Boş bir gövde seçin; ölçüsünü girin, sonra raf, dikey / yatay bölme, kapak ve çekmeceyi istediğiniz yere ekleyin.
+    Her adımı çizimde ve gerçekçi 3B görünümde görürsünüz; dolabınız üretime hazır olarak çıkar.</p>
+  <ol class="relative mt-5 grid sm:grid-cols-3 gap-3 text-sm">
+    <li class="bg-white/10 rounded-xl px-4 py-3"><b class="text-emerald-300">1</b> · Dolap tipini seçin</li>
+    <li class="bg-white/10 rounded-xl px-4 py-3"><b class="text-emerald-300">2</b> · Ölçüleri girin</li>
+    <li class="bg-white/10 rounded-xl px-4 py-3"><b class="text-emerald-300">3</b> · Bölmeye dokunun: raf, kapak, çekmece ekleyin</li>
+  </ol>
+</section>
+
+{% if hata %}
+<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-2xl p-4 mb-10 text-sm">Dolap tasarımı şu an kullanılamıyor: {{ hata }}. Lütfen biraz sonra tekrar deneyin.</div>
+{% elif not sablonlar %}
+<div class="bg-white rounded-3xl border p-10 text-center text-slate-500 mb-10">Şu an sıfırdan tasarıma açık dolap tipi yok. <a href="/" class="text-emerald-700 font-medium">Hazır kabinlere bakın →</a></div>
+{% else %}
+<h2 class="text-2xl font-bold tracking-tight mb-3">Hangi dolabı tasarlayacaksınız?</h2>
+<form method="post" action="/kabin/yeni" class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-5 mb-10">
+  {% for s in sablonlar %}
+  <button name="sablon" value="{{ s.ad }}" class="group text-left bg-white rounded-2xl border border-slate-200/80 overflow-hidden hover:shadow-xl hover:-translate-y-0.5 transition">
+    <div class="kabin-sahne relative aspect-[4/5]">
+      <img data-gorsel-i="{{ loop.index0 }}" alt="{{ s.ad }}" class="absolute inset-0 w-full h-full object-contain">
+      <div class="iskelet"></div>
+    </div>
+    <div class="p-3 sm:p-4">
+      <div class="font-semibold text-slate-900 leading-tight">{{ s.ad }}</div>
+      <div class="text-xs text-slate-500 mt-1 line-clamp-3">{{ s.aciklama }}</div>
+      <div class="text-xs text-slate-400 mt-1">Başlangıç: {{ '%g'|format(s.olcu.boy) }} × {{ '%g'|format(s.olcu.en) }} × {{ '%g'|format(s.olcu.derinlik) }} mm</div>
+      <div class="mt-2 text-emerald-700 text-sm font-semibold group-hover:translate-x-0.5 transition">Boş gövdeyle başla →</div>
+    </div>
+  </button>
+  {% endfor %}
+</form>
+<p class="text-sm text-slate-500 mb-10">Hızlı başlamak ister misiniz? <a href="/#kabinler" class="text-emerald-700 font-medium">Hazır kabinlerden birini seçip değiştirin →</a></p>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="/static/kabin_gercek.js"></script>
+<script>
+KabinGercek.kartlariDoldur('.kabin-sahne img[data-gorsel-i]', {{ sablonlar|map(attribute='gorsel')|list|tojson }}, {{ gorunum|tojson }});
+</script>
+{% endif %}
+{% endblock %}

@@ -69,8 +69,9 @@ def _absorb_guest_cart(request: Request, username: str):
 def _ctx(request, cust, **extra):
     owner, _is_guest, _c = _owner(request)
     dolap = db.one("SELECT COUNT(*) c FROM kabin_taslak WHERE musteri=? AND sepette=1", (owner,)) if owner else None
+    from routers.stand import stand_acik
     base = {"request": request, "cust": cust, "google_client_id": GOOGLE_CLIENT_ID, "sosyal_test": SOSYAL_TEST,
-            "cart_count": dolap["c"] if dolap else 0}
+            "cart_count": dolap["c"] if dolap else 0, "stand_acik": stand_acik()}
     base.update(extra)
     return base
 

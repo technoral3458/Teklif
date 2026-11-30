@@ -69,7 +69,7 @@ async def stand_logo(ad: str):
 def stand_ayar():
     a = _ayar("stand", {}) or {}
     birim = {k: float(a.get("birim", {}).get(k) or 0) for k in S.EKSTRA_KALEMLER}
-    return {"acik": a.get("acik", True) is not False, "ai": a.get("ai", True) is not False,
+    return {"acik": a.get("acik", False) is True, "ai": a.get("ai", True) is not False,
             "gunluk": int(a.get("gunluk") or 200), "birim": birim}
 
 
@@ -177,8 +177,14 @@ def _form_sayfa(request, cust, hata="", girdi=None):
         fiyat_goster=fiyat_ayar()["goster"]))
 
 
+def stand_acik():
+    return stand_ayar()["acik"]
+
+
 @router.get("/stand", response_class=HTMLResponse)
 async def stand_form(request: Request):
+    if not stand_acik():                  # bölüm kapalı (Yönetici → Stand tasarımı'ndan açılır)
+        return RedirectResponse("/", status_code=303)
     return _form_sayfa(request, current_customer(request))
 
 
@@ -188,6 +194,8 @@ DONATI_ALANLARI = ("ekran", "ekran_adet", "toplanti", "bar", "oturma", "depo", "
 
 @router.post("/stand/uret")
 async def stand_uret(request: Request):
+    if not stand_acik():
+        return RedirectResponse("/", status_code=303)
     f = await request.form()
     cust = current_customer(request)
     ham = {"en": f.get("en"), "derinlik": f.get("derinlik"), "yukseklik": f.get("yukseklik"),
@@ -247,6 +255,8 @@ def _sahne(alt, girdi=None):
 
 @router.get("/stand/{sid}", response_class=HTMLResponse)
 async def stand_goster(request: Request, sid: int):
+    if not stand_acik():
+        return RedirectResponse("/", status_code=303)
     owner, _g, cust = _owner(request)
     p = _proje(sid, owner)
     if not p:
@@ -269,6 +279,8 @@ async def stand_goster(request: Request, sid: int):
 @router.post("/stand/{sid}/sec/{i}")
 async def stand_sec(request: Request, sid: int, i: int):
     """Alternatifi seçer: modülleri müşterinin dolapları olarak sepete koyar (önceki seçim sepetten çıkar)."""
+    if not stand_acik():
+        return RedirectResponse("/", status_code=303)
     owner, _g, _cust = _owner(request)
     p = _proje(sid, owner)
     if not p or not 0 <= i < len(p["alternatifler"]):
