@@ -51,6 +51,7 @@ from routers.titanium_api import router as titanium_router  # noqa: E402
 from routers.ayarlar import router as ayarlar_router  # noqa: E402
 from routers.acil_lisans import router as acil_router  # noqa: E402
 from routers.stand import router as stand_router  # noqa: E402
+from routers.koltuk import router as koltuk_router  # noqa: E402
 
 app.include_router(auth_router)
 app.include_router(magaza_router)
@@ -59,15 +60,16 @@ app.include_router(titanium_router)
 app.include_router(ayarlar_router)
 app.include_router(acil_router)
 app.include_router(stand_router)
+app.include_router(koltuk_router)
 
 
 # Firma adı (Ayarlar → Firma) tüm şablonlarda {{ firma().ad }} olarak kullanılır
 import routers.auth_routes  # noqa: E402,F401
-import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand  # noqa: E402,F401
+import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand, routers.koltuk  # noqa: E402,F401
 from routers.kabin import firma_bilgisi  # noqa: E402
 
 for _m in (routers.auth_routes, routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans,
-           routers.stand):
+           routers.stand, routers.koltuk):
     _m.templates.env.globals["firma"] = firma_bilgisi
 
 # Ana sayfa = mağaza (müşteri vitrini). Yönetim: /login → /titaniumcam/kabin

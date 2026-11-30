@@ -143,6 +143,16 @@ CREATE TABLE IF NOT EXISTS stand_donati (
     aktif INTEGER DEFAULT 1,
     sira INTEGER DEFAULT 0
 );
+-- Koltuk iskeleti projeleri (fotoğraf + ölçülerden CNC parçaları)
+CREATE TABLE IF NOT EXISTS koltuk_proje (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ad TEXT DEFAULT '',
+    parametre_json TEXT NOT NULL,
+    foto TEXT DEFAULT '',
+    ai_not TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now')),
+    updated_at TEXT DEFAULT (datetime('now'))
+);
 -- Kapak siparişinin karşılığı
 CREATE TABLE IF NOT EXISTS cabinet_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

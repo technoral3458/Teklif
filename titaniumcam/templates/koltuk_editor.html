@@ -1,0 +1,228 @@
+{% extends "base.html" %}
+{% block title %}{{ r.ad }} — Koltuk iskeleti{% endblock %}
+{% block content %}
+<a href="/titaniumcam/koltuk" class="text-blue-600 text-sm">← Koltuk projeleri</a>
+<div class="flex flex-wrap items-center justify-between gap-3 mt-1 mb-4">
+  <input id="ad" value="{{ r.ad }}" maxlength="80" class="text-2xl font-bold bg-transparent border-b border-transparent hover:border-slate-300 focus:border-emerald-500 outline-none min-w-0 flex-1">
+  <a id="indir" href="/titaniumcam/koltuk/{{ r.id }}/dxf.zip" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2.5 font-semibold whitespace-nowrap">⬇ CNC dosyalarını indir (DXF)</a>
+</div>
+<div id="hata" class="hidden bg-red-50 text-red-700 rounded-lg px-4 py-2 mb-3 text-sm"></div>
+
+<div class="grid lg:grid-cols-3 gap-4 items-start">
+  <div class="lg:col-span-2 min-w-0">
+    <div class="bg-white rounded-xl shadow overflow-hidden">
+      <div class="flex flex-wrap items-center justify-between gap-2 p-2 border-b">
+        <div class="flex gap-1 text-sm" id="sekmeler">
+          <button data-s="uc" class="sekme px-3 py-1.5 rounded-lg font-semibold bg-slate-900 text-white">3B iskelet</button>
+          <button data-s="plan" class="sekme px-3 py-1.5 rounded-lg font-semibold text-slate-600">Plan</button>
+          <button data-s="plaka" class="sekme px-3 py-1.5 rounded-lg font-semibold text-slate-600">Plakalar</button>
+        </div>
+        <label class="text-sm flex items-center gap-2 text-slate-600" id="dosemeKutu"><input type="checkbox" id="doseme" checked> Döşemeyi göster</label>
+      </div>
+      <div id="g-uc" class="h-[420px] sm:h-[540px] bg-slate-50"></div>
+      <div id="g-plan" class="hidden p-3 bg-slate-50">
+        <svg id="planSvg" class="w-full h-auto touch-none select-none" xmlns="http://www.w3.org/2000/svg"></svg>
+        <p class="text-xs text-slate-500 mt-2">🟢 Yeşil noktayı sürükleyerek kavisi değiştirin (yukarı / aşağı: ok, sağa / sola: asimetri). Üst taraf sırt, alt taraf oturum önü.</p>
+      </div>
+      <div id="g-plaka" class="hidden p-3 bg-slate-50 space-y-3"></div>
+    </div>
+    <div id="ozet" class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-4 text-sm"></div>
+    <div class="bg-white rounded-xl shadow mt-4 overflow-x-auto">
+      <table class="w-full text-sm"><thead class="bg-slate-50 text-slate-500"><tr><th class="text-left p-2">Kod</th><th class="text-left p-2">Parça</th><th class="text-right p-2">Ölçü (mm)</th></tr></thead>
+        <tbody id="liste"></tbody></table>
+    </div>
+  </div>
+
+  <aside class="space-y-4">
+    {% if r.foto %}
+    <div class="bg-white rounded-xl shadow overflow-hidden">
+      <img src="/titaniumcam/koltuk/foto/{{ r.foto }}" alt="Koltuk fotoğrafı" class="w-full max-h-64 object-contain bg-slate-100">
+    </div>
+    {% endif %}
+    {% if r.ai_not %}<div class="bg-violet-50 text-violet-900 rounded-xl px-4 py-3 text-sm">✨ {{ r.ai_not }}</div>{% endif %}
+    <form id="form" class="bg-white rounded-xl shadow p-4 space-y-4 text-sm" onsubmit="return false">
+      {% for baslik, alanlar in GRUPLAR %}
+      <div>
+        <div class="font-semibold mb-2">{{ baslik }} <span class="font-normal text-slate-400">mm</span></div>
+        <div class="grid grid-cols-2 gap-2">
+          {% for a in alanlar %}
+          <label class="block text-xs text-slate-600">{{ ALANLAR[a][3] }}
+            <input name="{{ a }}" type="number" step="{{ 1 if a in ('kalinlik', 'takim', 'asimetri') else 10 }}" min="{{ '%g'|format(ALANLAR[a][1]) }}" max="{{ '%g'|format(ALANLAR[a][2]) }}"
+                   value="{{ '%g'|format(r.p[a]) }}" class="mt-1 border rounded-lg px-2 py-1.5 w-full text-sm font-semibold text-slate-900"></label>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+      <p class="text-xs text-slate-400">Dış ölçüler döşenmiş koltuğun ölçüleridir; iskelet, kaplama payı ve oturum süngeri kadar içeridedir.
+        Yazılım mukavemet hesabı yapmaz; ilk üretimde deneyin.</p>
+    </form>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script>
+(() => {
+  const ID = {{ r.id }}, $ = id => document.getElementById(id), T = window.THREE;
+  const NS = 'http://www.w3.org/2000/svg';
+  let M = null, sekme = 'uc', bekle = null, sira = 0;
+  const el = (ad, o = {}, ust) => { const e = document.createElementNS(NS, ad); for (const k in o) e.setAttribute(k, o[k]); if (ust) ust.appendChild(e); return e; };
+  const yol = q => 'M' + q.dis.map(([x, y]) => `${x},${-y}`).join('L') + 'Z' + (q.ic || []).map(h => 'M' + h.map(([x, y]) => `${x},${-y}`).join('L') + 'Z').join('');
+  const degerler = () => Object.fromEntries([...$('form').querySelectorAll('input[name]')].map(i => [i.name, i.value]));
+
+  async function hesapla() {
+    const n = ++sira;
+    const r = await fetch(`/titaniumcam/koltuk/${ID}/hesapla`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                                                             body: JSON.stringify({p: degerler(), ad: $('ad').value})});
+    const d = await r.json();
+    if (n !== sira) return;
+    $('hata').classList.toggle('hidden', r.ok);
+    $('indir').classList.toggle('opacity-40', !r.ok); $('indir').classList.toggle('pointer-events-none', !r.ok);
+    if (!r.ok) { $('hata').textContent = d.error || 'Hesaplanamadı'; return; }
+    M = d;
+    for (const [k, v] of Object.entries(d.p)) { const i = $('form').querySelector(`[name="${k}"]`); if (i && document.activeElement !== i) i.value = v; }
+    ciz();
+  }
+  const planla = () => { clearTimeout(bekle); bekle = setTimeout(hesapla, 350); };
+  $('form').addEventListener('input', planla);
+  $('ad').addEventListener('change', hesapla);
+
+  // ── özet + liste ──
+  function ozet() {
+    const o = M.ozet, k = M.kotlar;
+    $('ozet').innerHTML = [['Parça', o.parca], ['Dikme', o.dikme], ['Plaka', `${o.plaka} × ${M.p.plaka_boy}×${M.p.plaka_en}`], ['Net alan', o.alan_m2 + ' m²']]
+      .map(([a, b]) => `<div class="bg-white rounded-xl shadow p-3"><div class="text-xs text-slate-500">${a}</div><div class="text-lg font-bold">${b}</div></div>`).join('') +
+      `<div class="col-span-2 sm:col-span-4 text-xs text-slate-500">İskelet kotları (yerden): taban kuşağı altı ${k.taban} · oturum kuşağı üstü ${k.oturum} · sırt kuşağı üstü ${k.sirt} mm</div>`;
+    $('liste').innerHTML = M.parcalar.map(q => `<tr class="border-t"><td class="p-2 font-semibold"><span class="inline-block w-2.5 h-2.5 rounded-sm mr-1.5" style="background:${M.renk[q.tur]}"></span>${q.kod}</td>
+      <td class="p-2">${M.tur_ad[q.tur]}</td><td class="p-2 text-right">${q.olcu[0]} × ${q.olcu[1]}</td></tr>`).join('');
+  }
+
+  // ── plan ──
+  function planCiz() {
+    const s = $('planSvg'); s.innerHTML = '';
+    const xs = M.plan.dis.map(p => p[0]), ys = M.plan.dis.map(p => -p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys), pay = 180;
+    s.setAttribute('viewBox', `${x0 - pay} ${y0 - pay} ${x1 - x0 + 2 * pay} ${y1 - y0 + 2 * pay}`);
+    el('path', {d: yol({dis: M.plan.dis}), fill: '#eef2f6', stroke: '#94a3b8', 'stroke-width': 6, 'stroke-dasharray': '24 14'}, s);
+    for (const q of M.parcalar) {
+      if (q.yer.tip === 'yatay' && q.tur !== 'ek') el('path', {d: yol(q), fill: M.renk[q.tur], 'fill-opacity': .3, stroke: M.renk[q.tur], 'stroke-width': 5, 'fill-rule': 'evenodd'}, s);
+    }
+    for (const q of M.parcalar) {
+      if (q.yer.tip !== 'dikey') continue;
+      const L = Math.max(...q.dis.map(p => p[0])), o = q.yer.o, u = q.yer.u;
+      el('line', {x1: o[0], y1: -o[1], x2: o[0] + u[0] * L, y2: -(o[1] + u[1] * L), stroke: M.renk[q.tur], 'stroke-width': M.p.kalinlik, 'stroke-linecap': 'butt'}, s);
+      const t = el('text', {x: o[0] - u[0] * 70, y: -(o[1] - u[1] * 70) + 16, 'font-size': 48, 'text-anchor': 'middle', fill: '#475569'}, s); t.textContent = q.kod;
+    }
+    el('polyline', {points: M.plan.omurga.map(([x, y]) => `${x},${-y}`).join(' '), fill: 'none', stroke: '#059669', 'stroke-width': 5, 'stroke-dasharray': '30 18'}, s);
+    const boyY = y1 + 110;
+    el('line', {x1: x0, y1: boyY, x2: x1, y2: boyY, stroke: '#475569', 'stroke-width': 4}, s);
+    const bt = el('text', {x: (x0 + x1) / 2, y: boyY - 22, 'font-size': 60, 'text-anchor': 'middle', fill: '#334155', 'font-weight': 700}, s); bt.textContent = `${M.p.boy} mm`;
+    // sürüklenebilir tepe noktası
+    const k = M.p.boy - M.p.derinlik, tx = k * 0.25 * M.p.asimetri / 100, ty = -M.p.ok;
+    const tut = el('circle', {cx: tx, cy: ty, r: 46, fill: '#10b981', stroke: '#fff', 'stroke-width': 10, style: 'cursor:grab'}, s);
+    const svgNokta = e => { const p = s.createSVGPoint(); p.x = e.clientX; p.y = e.clientY; return p.matrixTransform(s.getScreenCTM().inverse()); };
+    tut.addEventListener('pointerdown', e => { tut.setPointerCapture(e.pointerId); tut.style.cursor = 'grabbing'; e.preventDefault(); });
+    tut.addEventListener('pointermove', e => {
+      if (!tut.hasPointerCapture(e.pointerId)) return;
+      const p = svgNokta(e);
+      tut.setAttribute('cx', p.x); tut.setAttribute('cy', p.y);
+      $('form').querySelector('[name=ok]').value = Math.round(-p.y / 10) * 10;
+      $('form').querySelector('[name=asimetri]').value = Math.max(-100, Math.min(100, Math.round(p.x / (k * 0.25) * 100)));
+    });
+    tut.addEventListener('pointerup', () => hesapla());
+  }
+
+  // ── plakalar ──
+  function plakaCiz() {
+    const kap = $('g-plaka'); kap.innerHTML = '';
+    M.plakalar.forEach((pl, i) => {
+      const d = document.createElement('div');
+      d.innerHTML = `<div class="text-xs text-slate-500 mb-1">Plaka ${i + 1} / ${M.plakalar.length} · ${M.p.plaka_boy} × ${M.p.plaka_en} × ${M.p.kalinlik} mm · doluluk %${pl.doluluk}</div>`;
+      const s = el('svg', {viewBox: `0 ${-M.p.plaka_en} ${M.p.plaka_boy} ${M.p.plaka_en}`, class: 'w-full h-auto bg-white border border-slate-300'}, d);
+      for (const q of pl.parcalar) {
+        el('path', {d: yol(q), fill: M.renk[q.tur], 'fill-opacity': .35, stroke: '#0f172a', 'stroke-width': 3, 'fill-rule': 'evenodd'}, s);
+        for (const c of q.isaret) el('line', {x1: c[0][0], y1: -c[0][1], x2: c[c.length - 1][0], y2: -c[c.length - 1][1], stroke: '#2563eb', 'stroke-width': 4}, s);
+        const t = el('text', {x: q.yazi[0], y: -q.yazi[1] + 14, 'font-size': 40, 'text-anchor': 'middle', fill: '#0f172a', 'font-weight': 700}, s); t.textContent = q.kod;
+      }
+      kap.appendChild(d);
+    });
+  }
+
+  // ── 3B ──
+  let r3 = null;
+  function ucKur() {
+    const kap = $('g-uc');
+    if (!T) { kap.innerHTML = '<p class="p-4 text-slate-500">3B görünüm yüklenemedi.</p>'; return null; }
+    const r = new T.WebGLRenderer({antialias: true, preserveDrawingBuffer: true});
+    r.setPixelRatio(Math.min(2, devicePixelRatio || 1)); r.outputEncoding = T.sRGBEncoding; r.toneMapping = T.ACESFilmicToneMapping;
+    r.shadowMap.enabled = true; r.shadowMap.type = T.PCFSoftShadowMap;
+    r.domElement.style.cssText = 'display:block;width:100%;height:100%;touch-action:none'; kap.appendChild(r.domElement);
+    const s = new T.Scene(); s.background = new T.Color('#eef1f4');
+    if (T.RoomEnvironment) s.environment = new T.PMREMGenerator(r).fromScene(new T.RoomEnvironment(), 0.04).texture;
+    s.add(new T.HemisphereLight(0xffffff, 0xcfd3d8, s.environment ? 0.4 : 0.9));
+    const gun = new T.DirectionalLight(0xfff6ea, 1.3); gun.castShadow = true; gun.shadow.mapSize.set(2048, 2048); gun.shadow.bias = -0.0005;
+    s.add(gun, gun.target);
+    const zemin = new T.Mesh(new T.PlaneGeometry(40000, 40000), new T.MeshStandardMaterial({color: 0xdfe3e8, roughness: 0.95}));
+    zemin.rotation.x = -Math.PI / 2; zemin.receiveShadow = true; s.add(zemin);
+    const grup = new T.Group(); s.add(grup);
+    const c = new T.PerspectiveCamera(35, 1, 20, 100000);
+    const ctl = T.OrbitControls ? new T.OrbitControls(c, r.domElement) : null;
+    if (ctl) Object.assign(ctl, {enableDamping: true, dampingFactor: 0.09, maxPolarAngle: Math.PI / 2 - 0.02});
+    const boyut = () => { const w = kap.clientWidth || 300, h = kap.clientHeight || 300; r.setSize(w, h, false); c.aspect = w / h; c.updateProjectionMatrix(); };
+    new ResizeObserver(boyut).observe(kap);
+    (function don() { requestAnimationFrame(don); if (!kap.offsetParent) return; ctl && ctl.update(); r.render(s, c); })();
+    return {r, s, grup, c, ctl, gun, boyut, ilk: true};
+  }
+  const sekil = q => {
+    const sh = new T.Shape(q.dis.map(([x, y]) => new T.Vector2(x, y)));
+    (q.ic || []).forEach(h => sh.holes.push(new T.Path(h.map(([x, y]) => new T.Vector2(x, y)))));
+    return sh;
+  };
+  function ucCiz() {
+    r3 = r3 || ucKur(); if (!r3) return;
+    const g = r3.grup, Tk = M.p.kalinlik;
+    g.children.slice().forEach(m => { m.geometry && m.geometry.dispose(); g.remove(m); });
+    const kenar = new T.LineBasicMaterial({color: 0x3f3a33, transparent: true, opacity: 0.45});
+    for (const q of M.parcalar) {
+      const geo = new T.ExtrudeGeometry(sekil(q), {depth: Tk, bevelEnabled: false, curveSegments: 4});
+      const mat = new T.MeshStandardMaterial({color: new T.Color('#d9bd94').lerp(new T.Color(M.renk[q.tur]), 0.22).convertSRGBToLinear(), roughness: 0.75});
+      const m = new T.Mesh(geo, mat); m.castShadow = m.receiveShadow = true;
+      if (q.yer.tip === 'yatay') { m.rotation.x = -Math.PI / 2; m.position.y = q.yer.z; }
+      else { geo.translate(0, 0, -Tk / 2); m.rotation.y = Math.atan2(q.yer.u[1], q.yer.u[0]); m.position.set(q.yer.o[0], 0, -q.yer.o[1]); }
+      g.add(m);
+      const ks = new T.LineSegments(new T.EdgesGeometry(geo, 25), kenar); ks.rotation.copy(m.rotation); ks.position.copy(m.position); g.add(ks);
+    }
+    if ($('doseme').checked) {                      // döşenmiş koltuğun hayaleti: oturum + sırt / kol bandı
+      const hm = new T.MeshStandardMaterial({color: 0xf5f1e8, transparent: true, opacity: 0.32, roughness: 0.9, depthWrite: false});
+      const kat = (noktalar, alt, ust) => { const m = new T.Mesh(new T.ExtrudeGeometry(sekil({dis: noktalar}), {depth: ust - alt, bevelEnabled: false}), hm);
+        m.rotation.x = -Math.PI / 2; m.position.y = alt; m.renderOrder = 2; g.add(m); };
+      kat(M.plan.dis, M.p.ayak_yuk, M.p.oturum_yuk); kat(M.plan.band, M.p.oturum_yuk, M.p.sirt_yuk);
+    }
+    const L = M.p.boy, H = M.p.sirt_yuk, D = M.p.derinlik + Math.abs(M.p.ok);
+    r3.gun.position.set(-L * 0.5, H * 3 + 1500, L * 0.9); r3.gun.target.position.set(0, 0, 0);
+    const sc = r3.gun.shadow.camera, e = L * 0.8 + 800; Object.assign(sc, {left: -e, right: e, top: e, bottom: -e, near: 10, far: L * 6 + 6000}); sc.updateProjectionMatrix();
+    r3.boyut();
+    if (r3.ilk) {
+      const hedef = new T.Vector3(0, H * 0.4, -M.p.ok * 0.4);
+      const uz = (L * 0.95 + D * 0.5) * Math.max(1, Math.min(1.7, 1.25 / r3.c.aspect));
+      r3.c.position.copy(hedef).add(new T.Vector3(0.45, 0.6, 1).normalize().multiplyScalar(uz));
+      if (r3.ctl) { r3.ctl.target.copy(hedef); r3.ctl.update(); } else r3.c.lookAt(hedef);
+      r3.ilk = false;
+    }
+  }
+
+  function ciz() { ozet(); if (sekme === 'uc') ucCiz(); else if (sekme === 'plan') planCiz(); else plakaCiz(); }
+  document.querySelectorAll('.sekme').forEach(b => b.addEventListener('click', () => {
+    sekme = b.dataset.s;
+    document.querySelectorAll('.sekme').forEach(x => { const s = x === b; x.classList.toggle('bg-slate-900', s); x.classList.toggle('text-white', s); x.classList.toggle('text-slate-600', !s); });
+    for (const k of ['uc', 'plan', 'plaka']) $('g-' + k).classList.toggle('hidden', k !== sekme);
+    $('dosemeKutu').classList.toggle('invisible', sekme !== 'uc');
+    if (M) ciz();
+  }));
+  $('doseme').addEventListener('change', () => M && ucCiz());
+  hesapla();
+})();
+</script>
+{% endblock %}

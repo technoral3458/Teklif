@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+{% block title %}Koltuk iskeleti{% endblock %}
+{% block content %}
+<a href="/titaniumcam/admin" class="text-blue-600 text-sm">← Yönetici</a>
+<h1 class="text-2xl font-bold mt-1 mb-1">🛋️ Koltuk iskeleti</h1>
+<p class="text-slate-500 mb-4 max-w-3xl">Koltuğun fotoğrafını yükleyin, boyunu yazın. Yapay zekâ biçimi ve oranları tahmin eder; siz ekranda düzeltirsiniz.
+  Yazılım 18 mm plakadan kesilecek eğrisel kuşakları ve dikmeleri çıkarır, plakaya yerleştirir ve CNC için DXF verir.</p>
+{% if mesaj %}<div class="bg-amber-50 text-amber-800 rounded-lg px-4 py-2 mb-4 text-sm">{{ mesaj }}</div>{% endif %}
+
+<form method="post" action="/titaniumcam/koltuk/yeni" enctype="multipart/form-data" class="bg-white rounded-xl shadow p-5 mb-6 grid md:grid-cols-5 gap-4 items-end text-sm"
+      onsubmit="this.querySelector('button').disabled=true;this.querySelector('button').textContent='⏳ Fotoğraf inceleniyor…'">
+  <label class="md:col-span-2 block">Koltuk fotoğrafı <span class="text-slate-400">(isteğe bağlı · PNG / JPG / WEBP)</span>
+    <input type="file" name="foto" accept="image/png,image/jpeg,image/webp" class="mt-1 block w-full border rounded-lg px-3 py-2 bg-white"></label>
+  <label class="block">Boy — uçtan uca (mm)
+    <input name="boy" required inputmode="decimal" placeholder="3000" class="mt-1 border rounded-lg px-3 py-2 w-full text-lg font-semibold"></label>
+  <label class="block">Sırt yüksekliği (mm) <span class="text-slate-400">biliyorsanız</span>
+    <input name="yukseklik" inputmode="decimal" placeholder="750" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+  <label class="block">Proje adı
+    <input name="ad" maxlength="80" placeholder="ör. Hilal koltuk 3 m" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+  <div class="md:col-span-5 flex flex-wrap items-center gap-3">
+    <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6 py-2.5 font-semibold">✨ İskeleti tasarla</button>
+    <span class="text-xs {{ 'text-emerald-700' if ai_var else 'text-amber-700' }}">
+      {{ 'Yapay zekâ açık: fotoğraftan biçim ve oran tahmin edilir.' if ai_var else 'Yapay zekâ anahtarı yok: varsayılan hilal ölçüleriyle başlar, ekranda düzeltirsiniz (anahtar: Yönetici → Stand tasarımı).' }}</span>
+  </div>
+</form>
+
+<h2 class="font-semibold text-lg mb-2">Projeler</h2>
+<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+  {% for r in projeler %}
+  <div class="bg-white rounded-xl shadow overflow-hidden flex flex-col">
+    <a href="/titaniumcam/koltuk/{{ r.id }}" class="block bg-slate-100 aspect-[16/9]">
+      {% if r.foto %}<img src="/titaniumcam/koltuk/foto/{{ r.foto }}" alt="" class="w-full h-full object-cover">
+      {% else %}<div class="w-full h-full grid place-items-center text-5xl">🛋️</div>{% endif %}</a>
+    <div class="p-4 flex-1 flex flex-col">
+      <a href="/titaniumcam/koltuk/{{ r.id }}" class="font-semibold hover:text-emerald-700">{{ r.ad }}</a>
+      <div class="text-xs text-slate-500 mt-1">{{ '%g'|format(r.p.boy) }} × {{ '%g'|format(r.p.derinlik) }} × {{ '%g'|format(r.p.sirt_yuk) }} mm · ok {{ '%g'|format(r.p.ok) }} · {{ r.updated_at[:16] }}</div>
+      <div class="flex gap-2 mt-auto pt-3 text-sm">
+        <a href="/titaniumcam/koltuk/{{ r.id }}" class="flex-1 text-center bg-slate-900 text-white rounded-lg px-3 py-2 font-semibold">Aç</a>
+        <a href="/titaniumcam/koltuk/{{ r.id }}/dxf.zip" class="border rounded-lg px-3 py-2" title="DXF indir">⬇ DXF</a>
+        <form method="post" action="/titaniumcam/koltuk/{{ r.id }}/kopyala"><button class="border rounded-lg px-3 py-2" title="Kopyala">⧉</button></form>
+        <form method="post" action="/titaniumcam/koltuk/{{ r.id }}/sil" data-soru="{{ r.ad }} silinsin mi?" onsubmit="return confirm(this.dataset.soru)"><button class="border border-red-200 text-red-600 rounded-lg px-3 py-2" title="Sil">🗑</button></form>
+      </div>
+    </div>
+  </div>
+  {% else %}
+  <div class="sm:col-span-2 lg:col-span-3 bg-white rounded-xl shadow p-8 text-center text-slate-400">Henüz koltuk projesi yok. Yukarıdan ilkini başlatın.</div>
+  {% endfor %}
+</div>
+{% endblock %}

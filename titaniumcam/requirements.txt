@@ -4,5 +4,6 @@ jinja2
 python-multipart
 httpx
 cryptography>=41   # acil lisans: Ed25519 imza
+shapely            # koltuk iskeleti: eğri geometri (öteleme, kesişim, bölme)
 anthropic          # fuar standı: yapay zekâ ile alternatif yerleşim (anahtar yoksa kurallı)
 maxminddb          # acil lisans: yerel GeoIP (veritabanı yoksa konum boş kalır)
