@@ -42,6 +42,17 @@ const ok = (c, m) => { if (!c) throw new Error('BAŞARISIZ: ' + m); console.log(
   const kap = await t.evaluate(() => S.v.parcalar2b.filter(p => p.tur === 'kapak').map(p => [Math.round(p.kutu.y1), Math.round(p.kutu.y2)]));
   ok(kap.length === 1 && kap[0][1] - kap[0][0] > 1300, 'tek kapak 3 bölmeyi kapatıyor: ' + JSON.stringify(kap));
   await t.screenshot({path: O + 'c2_sonuc.png'});
+  // mevcut kapağı düzenle: kapak sayısı 2 → Kaydet çalışır (düzenlemede seçili bölme yoktur)
+  await t.evaluate(() => { const p = S.v.parcalar2b.find(x => x.tur === 'kapak'); S.parca = p.id; S.goz = null; kapakSayfa(p); });
+  await t.waitForSelector('#sayfaIc [data-seg=n]'); await t.waitForTimeout(600);
+  ok(await t.locator('#sayfaIc [data-seg=kapsam]').count() === 0, 'düzenlemede kapsam sorulmuyor');
+  await t.tap('#sayfaIc [data-seg=n] button[data-d="2"]'); await t.waitForTimeout(700);
+  ok(!(await t.isDisabled('#uygula')), 'düzenlemede Kaydet açık');
+  fs.writeFileSync(S + '/gelen.jsonl', '');
+  await Promise.all([yanit(), t.tap('#uygula')]); await t.waitForTimeout(500);
+  const duz = fs.readFileSync(S + '/gelen.jsonl', 'utf8').trim().split('\n').map(JSON.parse).pop();
+  ok(duz.tip === 'grup_duzenle' && duz.adet === 2 && !('noktalar' in duz), 'Kaydet: düzenleme isteği gitti (2 kapak)');
+  ok(await t.evaluate(() => S.v.parcalar2b.filter(p => p.tur === 'kapak').length) === 2 && !(await t.evaluate(() => document.getElementById('sayfa').classList.contains('acik'))), 'kapak güncellendi, pencere kapandı');
   // önü kapalı bölmeler artık seçilemez; kalan tek boş bölmede çoklu seçim seçeneği yok
   await t.evaluate(() => { S.goz = gozNesne(0); S.parca = null; kapakSayfa(); }); await t.waitForTimeout(500);
   ok(await t.locator('#sayfaIc [data-seg=kapsam] button[data-d=sec]').count() === 0, 'tek boş bölme kalınca çoklu seçim sunulmuyor');

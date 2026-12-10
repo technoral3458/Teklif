@@ -580,8 +580,15 @@ function mevcutKulp(p, kapakMi) {          // düzenlenen parçanın kulbu → s
 }
 
 function onuKapali(z) {            // bu bölmenin önünde kapak / çekmece var mı
-  const cx = (z.x1 + z.x2) / 2, cy = (z.y1 + z.y2) / 2;
-  return S.v.parcalar2b.some(p => ONLER.has(p.tur) && cx > p.kutu.x1 && cx < p.kutu.x2 && cy > p.kutu.y1 && cy < p.kutu.y2);
+  // bölmenin yüzünün kapak / çekmecelerle örtülen payı (iki kanat arasındaki aralık bölmenin ortasına denk gelebilir:
+  // tek noktaya değil alana bakılır)
+  let ortulu = 0;
+  for (const p of S.v.parcalar2b) {
+    if (!ONLER.has(p.tur)) continue;
+    const w = Math.min(z.x2, p.kutu.x2) - Math.max(z.x1, p.kutu.x1), h = Math.min(z.y2, p.kutu.y2) - Math.max(z.y1, p.kutu.y1);
+    if (w > 0 && h > 0) ortulu += w * h;
+  }
+  return ortulu > 0.5 * (z.x2 - z.x1) * (z.y2 - z.y1);
 }
 function kapsamGozleri(kapsam) {  // kapak yalnız önü boş bölmelere (çekmecenin üstüne binmesin)
   const z0 = S.goz.z;
@@ -634,8 +641,9 @@ function kapakSayfa(p) {          // p: düzenlenen kapak (grup)
       $('gozSecAlan').classList.toggle('hidden', f.kapsam !== 'sec');
       if (f.kapsam === 'sec') { gozSecCiz(); $('gozSecSayi').textContent = secili.size + ' bölme seçili'; }
     }
+    if (p) return {tip: 'grup_duzenle', id: p.id, ...base};     // düzenleme: seçili bölme yoktur, kapsam sorulmaz
     const noktalar = f.kapsam === 'sec' ? [...secili].map(i => S.v.gozler[i]).map(z => [(z.x1 + z.x2) / 2, (z.y1 + z.y2) / 2]) : kapsamNoktalari(f.kapsam);
-    return p ? {tip: 'grup_duzenle', id: p.id, ...base} : {tip: 'ekle', tur: 'kapak', ...base, noktalar};
+    return {tip: 'ekle', tur: 'kapak', ...base, noktalar};
   };
   let z = null;
   const onizle = () => { clearTimeout(z); z = setTimeout(async () => {
