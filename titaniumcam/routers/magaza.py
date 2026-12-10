@@ -66,6 +66,7 @@ def _absorb_guest_cart(request: Request, username: str):
         db.execute("UPDATE stand_proje SET sahip=? WHERE sahip=?", (username, f"guest:{token}"))
         db.execute("UPDATE koltuk_proje SET sahip=? WHERE sahip=?", (username, f"guest:{token}"))
         db.execute("UPDATE ekstra_parca SET musteri=? WHERE musteri=? AND order_id=0", (username, f"guest:{token}"))
+        db.execute("UPDATE OR REPLACE kesim_secim SET musteri=? WHERE musteri=?", (username, f"guest:{token}"))
 
 
 def _ctx(request, cust, **extra):

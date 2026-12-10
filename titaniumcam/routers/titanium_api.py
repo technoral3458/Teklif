@@ -102,7 +102,8 @@ def _siparis_json(o):
             "claimed_by": o["claimed_by"] or None, "production_status": o["production_status"] or None,
             "changed_after_claim": bool(o["degisti"]), "lines": lines,
             "stands": json.loads(o.get("stand_json") or "[]"),   # fuar standı: plan + kabin dışı kalemler
-            "extra_panels": _ek_parcalar(o["id"])}              # ölçülü ek parçalar (kabin değil)
+            "extra_panels": _ek_parcalar(o["id"]),              # ölçülü ek parçalar (kabin değil)
+            "cutting": (json.loads(o.get("kesim_json") or "{}") or {}).get("ozet")}   # tahmini plaka / bant / donatı / delik
 
 
 async def _govde(request):

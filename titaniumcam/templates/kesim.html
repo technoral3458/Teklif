@@ -1,0 +1,62 @@
+{% extends taban %}
+{% block title %}{{ baslik }}{% endblock %}
+{% block content %}
+<a href="{{ geri }}" class="text-blue-600 text-sm">← {{ geri_ad }}</a>
+<h1 class="text-2xl font-bold mt-1 mb-1">📐 {{ baslik }}</h1>
+<p class="text-slate-500 mb-4 max-w-3xl text-sm">Her malzeme için levhayı ve desen yönünü seçin; kaç plaka gideceği, bant metrajı, bağlantı ve delik sayıları hesaplanır.
+  Yerleşim tahminidir: ebatlama makinenizin kendi optimizasyonu birkaç puan farklı çıkabilir.</p>
+{% if hata %}<div class="bg-amber-50 text-amber-800 rounded-xl px-4 py-3 mb-4 text-sm">Kesim özeti şu an hesaplanamıyor: {{ hata }}.</div>{% endif %}
+{% if o %}
+<div class="grid grid-cols-2 lg:grid-cols-5 gap-3 mb-5">
+  {% for ad, deger, alt in (('Levha', o.plaka ~ ' plaka', o.gruplar|length ~ ' malzeme'), ('Kenar bandı', '%g'|format(o.bant_toplam) ~ ' m', o.bant|length ~ ' bant'), ('Minifix', o.minifix, 'bağlantı'), ('Delik', o.delik, 'yüzey + kenar'), ('Parça', o.parca, 'kesilecek')) %}
+  <div class="bg-white rounded-xl border p-3"><div class="text-xs text-slate-500">{{ ad }}</div><div class="text-2xl font-extrabold">{{ deger }}</div><div class="text-xs text-slate-400">{{ alt }}</div></div>
+  {% endfor %}
+</div>
+{% if o.sigmayan %}
+<div class="bg-red-50 text-red-700 rounded-xl px-4 py-3 mb-4 text-sm">Seçilen levhaya sığmayan parça var (plaka sayısına katılmadı):
+  {% for mal, p in o.sigmayan %}{{ p.adet }} × {{ p.ad }} {{ '%g'|format(p.boy) }}×{{ '%g'|format(p.en) }} ({{ mal }}){{ ', ' if not loop.last }}{% endfor %}. Daha büyük levha ya da başka desen yönü seçin.</div>
+{% endif %}
+
+<form method="post" action="{{ kaydet }}" id="kesimForm" class="space-y-5">
+  {% for g in o.gruplar %}
+  <section class="bg-white rounded-2xl border overflow-hidden">
+    <div class="p-4 flex flex-wrap items-end justify-between gap-3 border-b">
+      <div>
+        <div class="font-bold text-lg"><span class="inline-block w-3 h-3 rounded-sm mr-1.5" style="background:{{ g.renk }}"></span>{{ g.malzeme_ad }} <span class="font-normal text-slate-500">{{ '%g'|format(g.kalinlik) }} mm</span></div>
+        <div class="text-sm text-slate-500"><b class="text-slate-900 text-base">{{ g.plaka_sayisi }} plaka</b> · {{ g.parca_adet }} parça · net {{ '%g'|format(g.net_m2) }} m² / levha {{ '%g'|format(g.levha_m2) }} m² · fire %{{ '%g'|format(g.fire) }}</div>
+      </div>
+      <div class="flex flex-wrap gap-2 text-sm">
+        <label>Levha<select name="levha:{{ g.anahtar }}" class="secim mt-1 block border rounded-lg px-3 py-2 bg-white font-semibold">
+          {% for l in o.levhalar %}<option value="{{ loop.index0 }}" {% if loop.index0 == g.levha_i %}selected{% endif %}>{{ l.ad }}</option>{% endfor %}</select></label>
+        <label>Desen yönü<select name="yon:{{ g.anahtar }}" class="secim mt-1 block border rounded-lg px-3 py-2 bg-white font-semibold">
+          {% for k, ad in YONLER %}<option value="{{ k }}" {% if k == g.yon %}selected{% endif %}>{{ ad }}</option>{% endfor %}</select></label>
+      </div>
+    </div>
+    <div class="p-4 grid sm:grid-cols-2 lg:grid-cols-3 gap-3 bg-slate-50">
+      {% for pl in g.plakalar %}
+      <div><div class="text-xs text-slate-500 mb-1">Plaka {{ loop.index }} / {{ g.plaka_sayisi }} · doluluk %{{ '%g'|format(pl.doluluk) }} · {{ pl.parcalar|length }} parça</div>{{ pl.svg|safe }}</div>
+      {% endfor %}
+    </div>
+  </section>
+  {% endfor %}
+  <noscript><button class="bg-slate-900 text-white rounded-lg px-5 py-2">Yeniden hesapla</button></noscript>
+</form>
+
+<div class="grid md:grid-cols-2 gap-4 mt-5">
+  <div class="bg-white rounded-2xl border p-4">
+    <div class="font-bold mb-2">Kenar bandı</div>
+    <table class="w-full text-sm">{% for b in o.bant %}<tr class="border-t"><td class="py-1.5">{{ b.ad }}{% if b.kod and b.kod != b.ad %} <span class="text-slate-400">{{ b.kod }}</span>{% endif %}</td><td class="py-1.5 text-right font-semibold">{{ '%g'|format(b.metre) }} m</td></tr>
+      {% else %}<tr><td class="py-1.5 text-slate-400">Bantlı kenar yok.</td></tr>{% endfor %}
+      {% if o.bant|length > 1 %}<tr class="border-t font-bold"><td class="py-1.5">Toplam</td><td class="py-1.5 text-right">{{ '%g'|format(o.bant_toplam) }} m</td></tr>{% endif %}</table>
+  </div>
+  <div class="bg-white rounded-2xl border p-4">
+    <div class="font-bold mb-2">Bağlantı ve donatı</div>
+    <table class="w-full text-sm">{% for d in o.donati %}<tr class="border-t"><td class="py-1.5">{{ d.ad }}</td><td class="py-1.5 text-right font-semibold">{{ d.adet }}</td></tr>
+      {% else %}<tr><td class="py-1.5 text-slate-400">Donatı yok.</td></tr>{% endfor %}
+      <tr class="border-t"><td class="py-1.5">Delik (parça yüzeyi + kenarı)</td><td class="py-1.5 text-right font-semibold">{{ o.delik }}</td></tr></table>
+  </div>
+</div>
+<p class="text-xs text-slate-400 mt-3">Testere payı {{ '%g'|format(o.ayar.testere) }} mm, levha kenar temizleme payı {{ '%g'|format(o.ayar.kenar) }} mm. Suyuna: parçanın boyu levhanın boyuna paralel kesilir.</p>
+<script>document.querySelectorAll('#kesimForm .secim').forEach(s => s.addEventListener('change', () => { document.body.style.opacity = .6; s.form.submit(); }));</script>
+{% endif %}
+{% endblock %}

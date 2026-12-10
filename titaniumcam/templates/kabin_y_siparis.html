@@ -15,6 +15,7 @@
         data-soru="{{ o.order_no }} siparişi tamamen silinsin mi?{% if o.claimed_by %} DİKKAT: TitaniumCam bu siparişi üretime almış.{% endif %} Bu işlem geri alınamaz."
         onsubmit="return confirm(this.dataset.soru)"><button class="border border-red-200 text-red-600 rounded-lg px-3 py-2 text-sm bg-white">🗑 Siparişi sil</button></form>
 </div>
+<a href="/titaniumcam/kabin/siparis/{{ o.id }}/kesim" class="inline-block border rounded-lg px-4 py-2 text-sm bg-white font-semibold mb-3 hover:ring-2 ring-blue-300">📐 Kesim özeti (plaka, bant, bağlantı, delik)</a>
 {% if mesaj %}<div class="bg-emerald-50 text-emerald-800 rounded-lg px-4 py-2 mb-3 text-sm">{{ mesaj }}</div>{% endif %}
 {% if hata %}<div class="bg-red-50 text-red-700 rounded-lg px-4 py-2 mb-3 text-sm">{{ hata }}</div>{% endif %}
 {% if o.degisti %}<div class="bg-red-50 text-red-700 rounded-lg px-4 py-2 mb-3 text-sm">⚠️ Üretimdeki sipariş değişti: havuza alındıktan sonra satır güncellendi.</div>{% endif %}

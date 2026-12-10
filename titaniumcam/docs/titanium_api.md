@@ -80,6 +80,11 @@ Onaylı ve alınmamış siparişler, eskiden yeniye. `unclaimed=0&station=CNC-1`
   `length_mm` boy (damar yönü), `width_mm` en. Kenarlar: `ust` / `alt` kenarın uzunluğu en, `sol` / `sag` kenarın
   uzunluğu boydur. `band_code` yalnız bantlı kenar varsa doludur.
 
+- `cutting`: sipariş verilirken hesaplanan tahmini kesim özeti (hesaplanamadıysa `null`). Müşterinin seçtiği levha ve
+  desen yönüyle: `sheets` (malzeme başına `sheet_count`, `sheet` ölçüsü, `grain`: `suyuna` | `sofrasina` | `serbest`,
+  `waste_pct`), `edge_band_m` (bant başına metre), `hardware` (donatı adetleri), `minifix`, `holes`, `parts`.
+  Bilgi amaçlıdır; üretimdeki gerçek optimizasyon TitaniumCam / ebatlama makinesindedir.
+
 `GET /cabinet-orders/{id}` tek siparişi aynı biçimde döner.
 
 ## POST /cabinet-orders/{id}/claim

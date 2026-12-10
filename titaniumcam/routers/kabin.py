@@ -778,6 +778,8 @@ async def kabin_siparis(request: Request, proje: str = Form(""), note: str = For
         o = db.one("SELECT note FROM cabinet_orders WHERE id=?", (oid,))
         db.execute("UPDATE cabinet_orders SET note=? WHERE id=?",
                    ("\n\n".join(x for x in (o["note"], EK.ozet_metin(ekstralar)) if x)[:6000], oid))
+    from routers.kesim import siparise_yaz
+    await siparise_yaz(oid, cust["username"])            # kaç plaka / bant / donatı: sipariş notu ve API
     if kabin_onay_sekli(cust["username"]) == "otomatik":   # onaylı → TitaniumCam havuzuna (API) düşer
         db.execute("UPDATE cabinet_orders SET status='onayli', approved_at=datetime('now','localtime'), "
                    "approved_by='otomatik' WHERE id=?", (oid,))

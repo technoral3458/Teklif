@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Levhalar ve kesim{% endblock %}
+{% block content %}
+<a href="/titaniumcam/admin" class="text-blue-600 text-sm">← Yönetici</a>
+<h1 class="text-2xl font-bold mt-1 mb-1">📐 Levhalar ve kesim</h1>
+<p class="text-slate-500 mb-4 text-sm max-w-3xl">Müşterinin sipariş vermeden önce gördüğü kesim özetinde (kaç plaka, kaç metre bant, kaç bağlantı) seçebileceği levha ölçüleri ve kesim payları.</p>
+{% if mesaj %}<div class="bg-emerald-50 text-emerald-700 rounded-lg px-4 py-2 mb-4 text-sm">{{ mesaj }}</div>{% endif %}
+<form method="post" action="/titaniumcam/kesim" class="bg-white rounded-xl shadow p-5 max-w-2xl space-y-4 text-sm">
+  <div>
+    <div class="font-semibold mb-2">Levha ölçüleri <span class="font-normal text-slate-400">(mm · ilk sıradaki varsayılandır · silmek için ölçüleri boşaltın)</span></div>
+    <div class="space-y-2" id="levhalar">
+      {% for l in ayar.levhalar + [{'ad': '', 'boy': '', 'en': ''}, {'ad': '', 'boy': '', 'en': ''}] %}
+      <div class="grid grid-cols-7 gap-2 items-center">
+        <input name="ad" value="{{ l.ad }}" placeholder="Ad (ör. 3660 × 1830)" class="col-span-3 border rounded-lg px-3 py-2">
+        <input name="boy" value="{{ '%g'|format(l.boy) if l.boy else '' }}" inputmode="numeric" placeholder="Boy" class="col-span-2 border rounded-lg px-3 py-2 text-right">
+        <input name="en" value="{{ '%g'|format(l.en) if l.en else '' }}" inputmode="numeric" placeholder="En" class="col-span-2 border rounded-lg px-3 py-2 text-right">
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+  <div class="grid grid-cols-2 gap-3">
+    <label>Testere payı (mm)<input name="testere" value="{{ '%g'|format(ayar.testere) }}" inputmode="decimal" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+    <label>Levha kenar temizleme payı (mm)<input name="kenar" value="{{ '%g'|format(ayar.kenar) }}" inputmode="decimal" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+  </div>
+  <p class="text-xs text-slate-400">Desen yönü malzemeye göre başlar: Tanımlar'da dokusu "Ahşap desen" olan malzeme suyuna, diğerleri serbest. Müşteri kesim özetinde değiştirebilir.</p>
+  <button class="bg-blue-600 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button>
+</form>
+{% endblock %}

@@ -8,7 +8,7 @@
     {{ {'bekliyor':'Onay bekliyor','onayli':'Onaylı','reddedildi':'Reddedildi'}[o.status] }}</span>
 </div>
 {% if o.proje %}<p class="text-sm text-slate-600 mb-1">Proje: {{ o.proje }}</p>{% endif %}
-{% set musteri_notu = (o.note or '').split('FUAR STANDI #')[0].split('EK PARÇALAR (')[0].strip() %}
+{% set musteri_notu = (o.note or '').split('FUAR STANDI #')[0].split('EK PARÇALAR (')[0].split('KESİM ÖZETİ (')[0].strip() %}
 {% if musteri_notu %}<p class="text-sm text-slate-600 mb-3 whitespace-pre-line">Not: {{ musteri_notu }}</p>{% endif %}
 {% for st in standlar %}<div class="mb-4">{% set bag = False %}{% set fiyat_goster = False %}{% include "_stand_kart.html" %}</div>{% endfor %}
 <div class="bg-white border rounded-2xl overflow-x-auto">

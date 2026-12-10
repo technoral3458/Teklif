@@ -170,6 +170,11 @@ CREATE TABLE IF NOT EXISTS ekstra_parca (
     aciklama TEXT DEFAULT '',
     created_at TEXT DEFAULT (datetime('now'))
 );
+-- Kesim özeti: müşterinin sepeti için seçtiği levha ve desen yönü (malzeme başına)
+CREATE TABLE IF NOT EXISTS kesim_secim (
+    musteri TEXT PRIMARY KEY,
+    secim_json TEXT NOT NULL DEFAULT '{}'
+);
 -- Kapak siparişinin karşılığı
 CREATE TABLE IF NOT EXISTS cabinet_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -217,6 +222,7 @@ MIGRATIONS = [
     ("kabin_model", "maliyet_json", "TEXT DEFAULT ''"),      # motorun maliyet miktarları
     ("kabin_taslak", "stand_id", "INTEGER DEFAULT 0"),       # fuar standının modülü
     ("cabinet_orders", "stand_json", "TEXT DEFAULT ''"),     # siparişteki standlar (kabin dışı kalemler dahil)
+    ("cabinet_orders", "kesim_json", "TEXT DEFAULT ''"),     # levha seçimi + kesim özeti (plaka, bant, donatı, delik)
     ("koltuk_proje", "sahip", "TEXT DEFAULT ''"),            # müşteri / misafir anahtarı ('' = yöneticinin projesi)
     ("koltuk_proje", "durum", "TEXT DEFAULT ''"),            # '' taslak | 'talep' (müşteri teklif istedi)
     ("koltuk_proje", "musteri_not", "TEXT DEFAULT ''"),
