@@ -599,8 +599,28 @@ function kapakSayfa(p) {          // p: düzenlenen kapak (grup)
   const k0 = mevcutKulp(p, true) || (uzun ? {yon: 'DIKEY', yer: 'sagorta'} : {yon: 'YATAY', yer: 'ortaust'});
   const sutunVar = !p && kapsamGozleri('sutun').length > 1;
   const dolapVar = !p && kapsamGozleri('dolap').length > kapsamGozleri('sutun').length;
+  // çoklu seçim: kapağın kapatacağı bölmeler dolabın küçük resminde dokunarak işaretlenir
+  const bos = p ? [] : S.v.gozler.map((z, i) => i).filter(i => !onuKapali(S.v.gozler[i]));
+  const secVar = bos.length > 1;
+  const secili = new Set(p ? [] : [S.goz.i]);
+  const gozSecCiz = () => {
+    const g = S.v.govde, s = $('gozSec'); if (!s) return;
+    s.setAttribute('viewBox', `-12 -12 ${g.en + 24} ${g.boy + 24}`);
+    s.innerHTML = `<rect x="0" y="0" width="${g.en}" height="${g.boy}" rx="6" fill="#e2e8f0" stroke="#64748b" stroke-width="6"/>` +
+      S.v.gozler.map((z, i) => {
+        const kapali = !bos.includes(i), sec = secili.has(i);
+        return `<rect data-gozsec="${i}" x="${z.x1}" y="${z.y1}" width="${z.x2 - z.x1}" height="${z.y2 - z.y1}" rx="4"
+          fill="${kapali ? '#cbd5e1' : sec ? '#10b981' : '#ffffff'}" fill-opacity="${sec ? .55 : 1}" stroke="${sec ? '#047857' : '#94a3b8'}" stroke-width="${sec ? 8 : 3}"
+          style="cursor:${kapali ? 'not-allowed' : 'pointer'}"/>` +
+          (sec ? `<text x="${(z.x1 + z.x2) / 2}" y="${(z.y1 + z.y2) / 2}" font-size="${Math.min(90, (z.y2 - z.y1) * .7)}" text-anchor="middle" dominant-baseline="central" fill="#065f46" pointer-events="none">✓</text>` : '');
+      }).join('');
+  };
   let ic = `<div><div class="etiket">Kapak sayısı</div>${seg('n', [[1, '1'], [2, '2'], [3, '3'], [4, '4']], n0)}</div>`;
-  if (!p) ic += `<div><div class="etiket">Neyi kapatsın?</div>${seg('kapsam', [['goz', 'Bu bölmeyi'], ...(sutunVar ? [['sutun', 'Bütün sütunu']] : []), ...(dolapVar ? [['dolap', 'Bütün dolabı']] : [])], sutunVar ? 'sutun' : 'goz')}</div>`;
+  if (!p) ic += `<div><div class="etiket">Neyi kapatsın?</div>${seg('kapsam', [['goz', 'Bu bölmeyi'], ...(sutunVar ? [['sutun', 'Bütün sütunu']] : []), ...(dolapVar ? [['dolap', 'Bütün dolabı']] : []), ...(secVar ? [['sec', 'Bölmeleri seç']] : [])], sutunVar ? 'sutun' : 'goz')}
+    <div id="gozSecAlan" class="hidden mt-3 flex items-center gap-4">
+      <svg id="gozSec" xmlns="http://www.w3.org/2000/svg" class="w-36 max-h-56 flex-none touch-manipulation select-none"></svg>
+      <p class="text-xs text-slate-500">Kapağın kapatacağı bölmelere dokunun (tekrar dokununca seçim kalkar). Seçilen bölmeler <b>yan yana ya da alt alta bitişik</b> olmalı; gri bölmelerin önü zaten kapalı.<br><span id="gozSecSayi" class="font-semibold text-emerald-700"></span></p>
+    </div></div>`;
   ic += `<div id="acilisAlan" class="${n0 === 1 ? '' : 'hidden'}"><div class="etiket">Açılış yönü</div>${seg('acilis', [['SOL', 'Sola açılır'], ['SAG', 'Sağa açılır']], p ? (p.menteseyeri === 'SAG' ? 'SAG' : 'SOL') : 'SOL')}</div>
     ${kulpSecici(true, k0.yon, k0.yer)}
     <div id="onBilgi" class="text-sm text-slate-500 min-h-[20px]"></div>`;
@@ -610,11 +630,18 @@ function kapakSayfa(p) {          // p: düzenlenen kapak (grup)
     $('acilisAlan').classList.toggle('hidden', n !== 1);
     kulpGuncelle(f, n === 1 && f.acilis === 'SAG');
     const base = {adet: n, kulp: kulpNesne(f), ...(n === 1 ? {menteseler: [f.acilis]} : {})};
-    return p ? {tip: 'grup_duzenle', id: p.id, ...base} : {tip: 'ekle', tur: 'kapak', ...base, noktalar: kapsamNoktalari(f.kapsam)};
+    if (!p && $('gozSecAlan')) {
+      $('gozSecAlan').classList.toggle('hidden', f.kapsam !== 'sec');
+      if (f.kapsam === 'sec') { gozSecCiz(); $('gozSecSayi').textContent = secili.size + ' bölme seçili'; }
+    }
+    const noktalar = f.kapsam === 'sec' ? [...secili].map(i => S.v.gozler[i]).map(z => [(z.x1 + z.x2) / 2, (z.y1 + z.y2) / 2]) : kapsamNoktalari(f.kapsam);
+    return p ? {tip: 'grup_duzenle', id: p.id, ...base} : {tip: 'ekle', tur: 'kapak', ...base, noktalar};
   };
   let z = null;
   const onizle = () => { clearTimeout(z); z = setTimeout(async () => {
-    const v = await istek('/islem', {islem: topla(), onizle: true});
+    const isl = topla();
+    if (isl.noktalar && !isl.noktalar.length) { $('onBilgi').textContent = 'En az bir bölme seçin.'; $('uygula').disabled = true; return; }
+    const v = await istek('/islem', {islem: isl, onizle: true});
     if (!$('onBilgi')) return;
     if (!v) { $('onBilgi').textContent = ''; $('uygula').disabled = true; return; }
     $('uygula').disabled = false;
@@ -623,6 +650,12 @@ function kapakSayfa(p) {          // p: düzenlenen kapak (grup)
       `${i + 1}. kapak: <b>${sayi(x.kutu.y2 - x.kutu.y1)} × ${sayi(x.kutu.x2 - x.kutu.x1)} mm</b> · ${x.mentese} menteşe`).join('<br>');
   }, 250); };
   $('sayfaIc').onchange = onizle; $('sayfaIc').oninput = onizle; onizle();
+  if ($('gozSec')) $('gozSec').onclick = e => {
+    const el = e.target.closest('[data-gozsec]'); if (!el) return;
+    const i = +el.dataset.gozsec; if (!bos.includes(i)) return;
+    secili.has(i) ? secili.delete(i) : secili.add(i);
+    onizle(); topla();
+  };
   $('uygula').onclick = async () => { const v = await islem(onEki(topla())); if (v) { tost(p ? 'Kapak güncellendi' : 'Kapak eklendi'); S.goz = null; S.parca = null; dock(); ipucu(); sayfaKapat(); } };
 }
 
