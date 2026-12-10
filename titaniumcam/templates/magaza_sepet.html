@@ -1,51 +1,140 @@
 {% extends "magaza_base.html" %}
 {% block title %}Sepet — {{ firma().ad }}{% endblock %}
 {% block content %}
+<style>
+  .kenar { position: absolute; display: grid; place-items: center; font-size: 11px; font-weight: 700; border-radius: 6px; cursor: pointer; user-select: none; background: #e2e8f0; color: #64748b; }
+  .kenar input { position: absolute; opacity: 0; pointer-events: none; }
+  .kenar.sec { background: #059669; color: #fff; }
+  .kenar:focus-within { box-shadow: 0 0 0 3px #a7f3d0; }
+</style>
 <h1 class="text-2xl font-bold mb-4">🛒 Sepetim</h1>
 {% for st in standlar %}<div class="mb-4">{% set bag = True %}{% set fiyat_goster = st.fiyat.goster %}{% include "_stand_kart.html" %}</div>{% endfor %}
-{% if dolaplar %}
-<section class="mb-8">
-  <div class="flex items-center justify-between mb-3">
-    <h2 class="font-semibold">Dolaplar</h2>
-    <a href="/kabin" class="text-sm text-emerald-700">Tüm dolaplarım →</a>
-  </div>
-  <div class="grid lg:grid-cols-3 gap-6">
-    <div class="lg:col-span-2 space-y-3">
-      {% for d in dolaplar %}
-      <div class="bg-white rounded-2xl border p-4 flex items-start justify-between gap-4">
-        <div class="text-sm">
-          <a href="/kabin/t/{{ d.id }}" class="font-semibold text-slate-900 hover:text-emerald-700">{{ d.ad or d.sablon }}</a>
-          <div class="text-slate-500 mt-1">{{ "%g"|format(d.ozet.boy or 0) }} × {{ "%g"|format(d.ozet.en or 0) }} × {{ "%g"|format(d.ozet.derinlik or 0) }} mm · {{ d.ozet.parca or 0 }} parça</div>
-        </div>
-        <div class="text-right whitespace-nowrap text-sm">
-          <div>Adet <b>{{ d.ozet.adet or 1 }}</b></div>
-          {% if d.ozet.fiyat %}<div class="font-bold text-emerald-700">{{ "{:,.0f}".format(d.ozet.fiyat).replace(',','.') }} ₺</div>{% endif %}
-          <form method="post" action="/kabin/t/{{ d.id }}/sepetten"><button class="text-xs text-red-500 hover:underline mt-1">Kaldır</button></form>
-        </div>
+
+<div class="grid lg:grid-cols-3 gap-6">
+  <div class="lg:col-span-2 space-y-6">
+    {% if dolaplar %}
+    <section>
+      <div class="flex items-center justify-between mb-3">
+        <h2 class="font-semibold">Dolaplar</h2>
+        <a href="/kabin" class="text-sm text-emerald-700">Tüm dolaplarım →</a>
       </div>
-      {% endfor %}
-    </div>
-    <div class="bg-white rounded-2xl border p-5 h-fit">
-      <div class="text-sm text-slate-500 mb-3">Dolap siparişi firmanın onayına gider; fiyat ve teslim onayla bildirilir.</div>
-      {% if cust %}
-      <form method="post" action="/kabin/siparis" class="space-y-2 text-sm">
-        <input name="proje" placeholder="Proje adı" class="border rounded-lg px-3 py-2 w-full">
-        <textarea name="note" rows="2" placeholder="Not" class="border rounded-lg px-3 py-2 w-full"></textarea>
-        <button class="w-full bg-emerald-600 text-white font-semibold rounded-lg py-2.5 hover:bg-emerald-700">{{ 'Stand ve dolap siparişini ver' if standlar else 'Dolap siparişini ver' }}</button>
-      </form>
-      {% else %}
-      <div class="text-sm font-medium mb-2">Sipariş için giriş yapın</div>
-      <a href="/magaza/giris?next=/magaza/sepet" class="block text-center bg-emerald-600 text-white font-semibold rounded-lg py-2.5 hover:bg-emerald-700">Giriş yap</a>
-      <a href="/magaza/kayit?next=/magaza/sepet" class="block text-center border rounded-lg py-2.5 mt-2 hover:bg-slate-50">Üye ol</a>
-      {% if google_client_id %}<div class="mt-3">{% include "_google.html" %}</div>{% endif %}
-      <p class="text-xs text-slate-400 mt-3">Tasarladığınız dolaplar giriş yapınca hesabınıza geçer.</p>
+      <div class="space-y-3">
+        {% for d in dolaplar %}
+        <div class="bg-white rounded-2xl border p-4 flex items-start justify-between gap-4">
+          <div class="text-sm">
+            <a href="/kabin/t/{{ d.id }}" class="font-semibold text-slate-900 hover:text-emerald-700">{{ d.ad or d.sablon }}</a>
+            <div class="text-slate-500 mt-1">{{ "%g"|format(d.ozet.boy or 0) }} × {{ "%g"|format(d.ozet.en or 0) }} × {{ "%g"|format(d.ozet.derinlik or 0) }} mm · {{ d.ozet.parca or 0 }} parça</div>
+          </div>
+          <div class="text-right whitespace-nowrap text-sm">
+            <div>Adet <b>{{ d.ozet.adet or 1 }}</b></div>
+            {% if d.ozet.fiyat %}<div class="font-bold text-emerald-700">{{ "{:,.0f}".format(d.ozet.fiyat).replace(',','.') }} ₺</div>{% endif %}
+            <form method="post" action="/kabin/t/{{ d.id }}/sepetten"><button class="text-xs text-red-500 hover:underline mt-1">Kaldır</button></form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </section>
+    {% endif %}
+
+    <section id="ekparca">
+      <h2 class="font-semibold mb-1">Ölçülü ek parça</h2>
+      <p class="text-sm text-slate-500 mb-3">Dolabın yanında ayrıca kesilmesini istediğiniz levha: raf, yan panel, dolgu, süpürgelik… Ölçüsünü girin, bantlanacak kenarları seçin.</p>
+      {% if ekstralar %}
+      <div class="space-y-3 mb-3">
+        {% for e in ekstralar %}
+        <div class="bg-white rounded-2xl border p-4 flex items-start justify-between gap-4">
+          <div class="text-sm">
+            <div class="font-semibold text-slate-900">{{ e.ad }}</div>
+            <div class="text-slate-500 mt-1">{{ "%g"|format(e.boy) }} × {{ "%g"|format(e.en) }} mm · {{ e.malzeme_ad }} · bant: {{ e.bant_ad }}</div>
+            {% if e.aciklama %}<div class="text-slate-500">Not: {{ e.aciklama }}</div>{% endif %}
+          </div>
+          <div class="text-right whitespace-nowrap text-sm">
+            <div>Adet <b>{{ e.adet }}</b></div>
+            {% if e.musteri_fiyat %}<div class="font-bold text-emerald-700">{{ "{:,.0f}".format(e.musteri_fiyat).replace(',','.') }} ₺</div>{% endif %}
+            <form method="post" action="/magaza/ekstra/{{ e.id }}/sil"><button class="text-xs text-red-500 hover:underline mt-1">Kaldır</button></form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
       {% endif %}
-    </div>
+      {% if ekstra_hata %}<div class="bg-red-50 text-red-700 rounded-xl px-4 py-2 mb-3 text-sm">{{ ekstra_hata }}</div>{% endif %}
+      {% if malzemeler %}
+      <details class="bg-white rounded-2xl border" {% if ekstra_hata or not (dolaplar or ekstralar) %}open{% endif %}>
+        <summary class="cursor-pointer px-4 py-3 font-semibold text-emerald-700">＋ Ek parça ekle</summary>
+        <form method="post" action="/magaza/ekstra" class="px-4 pb-4 grid sm:grid-cols-2 gap-4 text-sm">
+          <div class="space-y-3">
+            <label class="block">Parça adı <input name="ad" maxlength="60" placeholder="ör. Raf, yan panel" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+            <label class="block">Malzeme
+              <select name="malzeme" required class="mt-1 border rounded-lg px-3 py-2 w-full bg-white">
+                {% for m in malzemeler %}<option value="{{ m.kod }}">{{ m.ad }}{% if m.kalinlik %} · {{ '%g'|format(m.kalinlik) }} mm{% endif %}</option>{% endfor %}
+              </select></label>
+            <div class="grid grid-cols-3 gap-2">
+              <label class="block">Boy (mm)<input name="boy" required inputmode="decimal" id="ekBoy" class="mt-1 border rounded-lg px-3 py-2 w-full font-semibold"></label>
+              <label class="block">En (mm)<input name="en" required inputmode="decimal" id="ekEn" class="mt-1 border rounded-lg px-3 py-2 w-full font-semibold"></label>
+              <label class="block">Adet<input name="adet" type="number" min="1" max="999" value="1" class="mt-1 border rounded-lg px-3 py-2 w-full font-semibold"></label>
+            </div>
+            <p class="text-xs text-slate-400">{{ EK_OLCU[0] }}–{{ EK_OLCU[1] }} mm. Boy, parçanın uzun (damar) yönüdür.</p>
+            <label class="block">Not <input name="aciklama" maxlength="200" placeholder="isteğe bağlı" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+          </div>
+          <div>
+            <div class="font-medium mb-1">Bantlanacak kenarlar</div>
+            <p class="text-xs text-slate-500 mb-2">Bant istediğiniz kenarlara dokunun (yeşil = bantlı).</p>
+            <div class="relative w-44 h-56 mx-auto sm:mx-0">
+              <div class="absolute inset-6 rounded bg-amber-50 border border-amber-200 grid place-items-center text-xs text-amber-800 text-center" id="ekOlcu">boy × en</div>
+              {% for k, ad, cls in (('ust', 'Üst', 'left-6 right-6 top-0 h-5'), ('alt', 'Alt', 'left-6 right-6 bottom-0 h-5'), ('sol', 'Sol', 'top-6 bottom-6 left-0 w-5'), ('sag', 'Sağ', 'top-6 bottom-6 right-0 w-5')) %}
+              <label class="kenar {{ cls }}"><input type="checkbox" name="bant_{{ k }}" value="1"><span class="{{ '[writing-mode:vertical-rl]' if k in ('sol', 'sag') else '' }}">{{ ad }}</span></label>
+              {% endfor %}
+            </div>
+            <div class="flex gap-3 mt-2 text-xs">
+              <button type="button" id="ekHepsi" class="text-emerald-700 font-semibold">4 kenar</button>
+              <button type="button" id="ekHic" class="text-slate-500">Bantsız</button>
+            </div>
+            {% if bantlar|length > 1 %}
+            <label class="block mt-3">Bant
+              <select name="bant_kod" class="mt-1 border rounded-lg px-3 py-2 w-full bg-white">{% for b in bantlar %}<option value="{{ b.kod }}">{{ b.ad }}</option>{% endfor %}</select></label>
+            {% elif bantlar %}<input type="hidden" name="bant_kod" value="{{ bantlar[0].kod }}">{% endif %}
+          </div>
+          <div class="sm:col-span-2"><button class="bg-slate-900 text-white font-semibold rounded-lg px-6 py-2.5">Sepete ekle</button></div>
+        </form>
+      </details>
+      {% else %}
+      <div class="bg-amber-50 text-amber-800 rounded-xl px-4 py-3 text-sm">Ek parça şu an eklenemiyor (malzeme listesi alınamadı). Biraz sonra tekrar deneyin.</div>
+      {% endif %}
+    </section>
   </div>
-</section>
-{% else %}
-  <div class="bg-white rounded-2xl border p-8 text-center text-slate-500">
-    Sepetiniz boş. <a href="/" class="text-emerald-700 font-medium">Dolap tasarlayın →</a>
+
+  <div class="bg-white rounded-2xl border p-5 h-fit">
+    {% if dolaplar or ekstralar %}
+    <div class="text-sm text-slate-500 mb-3">Sipariş firmanın onayına gider; fiyat ve teslim onayla bildirilir.</div>
+    {% if cust %}
+    <form method="post" action="/kabin/siparis" class="space-y-2 text-sm">
+      <input name="proje" placeholder="Proje adı" class="border rounded-lg px-3 py-2 w-full">
+      <textarea name="note" rows="2" placeholder="Not" class="border rounded-lg px-3 py-2 w-full"></textarea>
+      <button class="w-full bg-emerald-600 text-white font-semibold rounded-lg py-2.5 hover:bg-emerald-700">{{ 'Stand ve dolap siparişini ver' if standlar else 'Siparişi ver' }}</button>
+    </form>
+    {% else %}
+    <div class="text-sm font-medium mb-2">Sipariş için giriş yapın</div>
+    <a href="/magaza/giris?next=/magaza/sepet" class="block text-center bg-emerald-600 text-white font-semibold rounded-lg py-2.5 hover:bg-emerald-700">Giriş yap</a>
+    <a href="/magaza/kayit?next=/magaza/sepet" class="block text-center border rounded-lg py-2.5 mt-2 hover:bg-slate-50">Üye ol</a>
+    {% if google_client_id %}<div class="mt-3">{% include "_google.html" %}</div>{% endif %}
+    <p class="text-xs text-slate-400 mt-3">Tasarladığınız dolaplar ve ek parçalar giriş yapınca hesabınıza geçer.</p>
+    {% endif %}
+    {% else %}
+    <div class="text-sm text-slate-500">Sepetiniz boş. <a href="/" class="text-emerald-700 font-medium">Dolap tasarlayın →</a> ya da yandan ölçülü ek parça ekleyin.</div>
+    {% endif %}
   </div>
-{% endif %}
+</div>
+<script>
+(() => {
+  const kenarlar = [...document.querySelectorAll('.kenar')];
+  const guncelle = () => kenarlar.forEach(k => k.classList.toggle('sec', k.querySelector('input').checked));
+  kenarlar.forEach(k => k.querySelector('input').addEventListener('change', guncelle));
+  const hepsi = v => { kenarlar.forEach(k => k.querySelector('input').checked = v); guncelle(); };
+  const h = document.getElementById('ekHepsi'), y = document.getElementById('ekHic');
+  if (h) { h.onclick = () => hepsi(true); y.onclick = () => hepsi(false); }
+  const en = document.getElementById('ekEn'), boy = document.getElementById('ekBoy'), o = document.getElementById('ekOlcu');
+  const yaz = () => { if (o) o.textContent = (boy.value || 'boy') + ' × ' + (en.value || 'en'); };
+  if (en) { en.oninput = yaz; boy.oninput = yaz; }
+})();
+</script>
 {% endblock %}

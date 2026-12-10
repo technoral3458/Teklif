@@ -8,7 +8,7 @@
     {{ {'bekliyor':'Onay bekliyor','onayli':'Onaylı','reddedildi':'Reddedildi'}[o.status] }}</span>
 </div>
 {% if o.proje %}<p class="text-sm text-slate-600 mb-1">Proje: {{ o.proje }}</p>{% endif %}
-{% set musteri_notu = (o.note or '').split('FUAR STANDI #')[0].strip() %}
+{% set musteri_notu = (o.note or '').split('FUAR STANDI #')[0].split('EK PARÇALAR (')[0].strip() %}
 {% if musteri_notu %}<p class="text-sm text-slate-600 mb-3 whitespace-pre-line">Not: {{ musteri_notu }}</p>{% endif %}
 {% for st in standlar %}<div class="mb-4">{% set bag = False %}{% set fiyat_goster = False %}{% include "_stand_kart.html" %}</div>{% endfor %}
 <div class="bg-white border rounded-2xl overflow-x-auto">
@@ -23,5 +23,18 @@
     </tbody>
   </table>
 </div>
+{% if ekstralar %}
+<h2 class="font-semibold mt-5 mb-2">Ölçülü ek parçalar</h2>
+<div class="bg-white border rounded-2xl overflow-x-auto">
+  <table class="w-full text-sm">
+    <thead class="bg-slate-50 text-slate-500"><tr><th class="text-left p-3">Parça</th><th class="text-right p-3">Boy × En (mm)</th><th class="text-left p-3">Malzeme</th><th class="text-left p-3">Bantlı kenarlar</th><th class="text-right p-3">Adet</th></tr></thead>
+    <tbody>{% for e in ekstralar %}
+      <tr class="border-t"><td class="p-3">{{ e.ad }}{% if e.aciklama %}<div class="text-xs text-slate-400">{{ e.aciklama }}</div>{% endif %}</td>
+        <td class="p-3 text-right whitespace-nowrap">{{ "%g"|format(e.boy) }} × {{ "%g"|format(e.en) }}</td><td class="p-3">{{ e.malzeme_ad }}</td>
+        <td class="p-3">{{ e.bant_ad }}</td><td class="p-3 text-right">{{ e.adet }}</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endif %}
 <p class="text-xs text-slate-400 mt-3">Onaylanan sipariş değiştirilemez.</p>
 {% endblock %}

@@ -65,11 +65,13 @@ def _absorb_guest_cart(request: Request, username: str):
                    (username, f"guest:{token}"))
         db.execute("UPDATE stand_proje SET sahip=? WHERE sahip=?", (username, f"guest:{token}"))
         db.execute("UPDATE koltuk_proje SET sahip=? WHERE sahip=?", (username, f"guest:{token}"))
+        db.execute("UPDATE ekstra_parca SET musteri=? WHERE musteri=? AND order_id=0", (username, f"guest:{token}"))
 
 
 def _ctx(request, cust, **extra):
     owner, _is_guest, _c = _owner(request)
-    dolap = db.one("SELECT COUNT(*) c FROM kabin_taslak WHERE musteri=? AND sepette=1", (owner,)) if owner else None
+    dolap = db.one("SELECT (SELECT COUNT(*) FROM kabin_taslak WHERE musteri=? AND sepette=1) + "
+                   "(SELECT COUNT(*) FROM ekstra_parca WHERE musteri=? AND order_id=0) c", (owner, owner)) if owner else None
     from routers.stand import stand_acik
     base = {"request": request, "cust": cust, "google_client_id": GOOGLE_CLIENT_ID, "sosyal_test": SOSYAL_TEST,
             "cart_count": dolap["c"] if dolap else 0, "stand_acik": stand_acik()}
@@ -268,8 +270,12 @@ async def sepet(request: Request):
     for d in dolaplar:
         d["ozet"] = json.loads(d["ozet_json"] or "{}")
     from routers.stand import sepet_standlari
+    from routers import ekstra as EK
+    malzemeler, bantlar = await EK.secenekler()
     return templates.TemplateResponse(request, "magaza_sepet.html",
-                                      _ctx(request, cust, dolaplar=dolaplar, standlar=sepet_standlari(dolaplar)))
+                                      _ctx(request, cust, dolaplar=dolaplar, standlar=sepet_standlari(dolaplar),
+                                           ekstralar=EK.sepet_ekstralari(owner), malzemeler=malzemeler, bantlar=bantlar,
+                                           ekstra_hata=request.query_params.get("ekstra_hata", ""), EK_OLCU=EK.OLCU))
 
 
 # --------------------------------------------------------------------------

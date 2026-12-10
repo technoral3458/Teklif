@@ -153,6 +153,23 @@ CREATE TABLE IF NOT EXISTS koltuk_proje (
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
 );
+-- Ölçülü ek parça (dolap dışı levha): order_id=0 iken sepette, siparişte order_id dolar
+CREATE TABLE IF NOT EXISTS ekstra_parca (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    musteri TEXT NOT NULL,
+    order_id INTEGER DEFAULT 0,
+    ad TEXT DEFAULT '',
+    malzeme TEXT NOT NULL,
+    malzeme_ad TEXT DEFAULT '',
+    kalinlik REAL DEFAULT 0,
+    en REAL NOT NULL,
+    boy REAL NOT NULL,
+    adet INTEGER DEFAULT 1,
+    bant_json TEXT DEFAULT '{}',       -- {"ust","alt","sol","sag"}: bantlanacak kenarlar
+    bant_kod TEXT DEFAULT '',
+    aciklama TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now'))
+);
 -- Kapak siparişinin karşılığı
 CREATE TABLE IF NOT EXISTS cabinet_orders (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

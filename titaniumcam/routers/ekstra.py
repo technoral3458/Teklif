@@ -1,0 +1,153 @@
+"""Ölçülü ek parça: dolapların yanında siparişe eklenen, ölçüye kesilip istenen kenarı bantlanan levha
+(raf, yan panel, süpürgelik, tezgâh altı dolgu…). Kabin değildir; siparişte ayrı listede durur ve
+TitaniumCam API'sinde `extra_panels` olarak verilir.
+
+Kenarlar: parça boy dik durur gibi düşünülür — üst / alt kenarın uzunluğu en, sol / sağ kenarın uzunluğu boydur.
+Fiyat: alan (m²) × malzeme birim fiyatı + bantlı kenar (m) × bant birim fiyatı, kâr oranıyla (Maliyetler).
+"""
+import json
+
+from fastapi import APIRouter, Request
+from fastapi.responses import RedirectResponse
+
+import db
+import kabin_istemci as KI
+
+router = APIRouter()
+
+KENARLAR = (("ust", "Üst"), ("alt", "Alt"), ("sol", "Sol"), ("sag", "Sağ"))
+OLCU = (30, 3000)          # mm
+EN_COK = 60                # sepette en çok ek parça satırı
+
+
+def _sayi(v):
+    return float(str(v).replace(",", ".").strip())
+
+
+def bant_metre(e):
+    b = e["bant"] if isinstance(e["bant"], dict) else json.loads(e["bant_json"] or "{}")
+    return ((e["en"] if b.get("ust") else 0) + (e["en"] if b.get("alt") else 0)
+            + (e["boy"] if b.get("sol") else 0) + (e["boy"] if b.get("sag") else 0)) / 1000.0
+
+
+def fiyatla(e):
+    """Satır tutarı (adet dahil). Malzemenin ya da kullanılan bandın fiyatı girilmemişse eksik=True."""
+    from routers.kabin import fiyat_ayar, tanim_tablosu
+    T = tanim_tablosu()
+    mf = float((T.get(("malzeme", e["malzeme"])) or {}).get("fiyat") or 0)
+    bm = bant_metre(e)
+    bf = float((T.get(("bant", e["bant_kod"])) or {}).get("fiyat") or 0) if bm else 0
+    eksik = mf <= 0 or (bm > 0 and bf <= 0)
+    birim = e["en"] * e["boy"] / 1e6 * mf + bm * bf
+    return round(birim * e["adet"] * (1 + fiyat_ayar()["kar"] / 100.0), 2), eksik
+
+
+def _hazirla(rows):
+    from routers.kabin import fiyat_ayar
+    goster = fiyat_ayar()["goster"]
+    for e in rows:
+        e["bant"] = json.loads(e["bant_json"] or "{}")
+        e["bant_ad"] = ", ".join(ad for k, ad in KENARLAR if e["bant"].get(k)) or "bantsız"
+        e["tutar"], e["fiyat_eksik"] = fiyatla(e)
+        e["musteri_fiyat"] = e["tutar"] if goster and not e["fiyat_eksik"] and e["tutar"] > 0 else None
+    return rows
+
+
+def sepet_ekstralari(sahip):
+    return _hazirla(db.query("SELECT * FROM ekstra_parca WHERE musteri=? AND order_id=0 ORDER BY id", (sahip,))) if sahip else []
+
+
+def siparis_ekstralari(oid):
+    return _hazirla(db.query("SELECT * FROM ekstra_parca WHERE order_id=? ORDER BY id", (oid,)))
+
+
+async def secenekler():
+    """Formdaki malzeme ve bant listeleri (müşteriye açık olanlar). Motor kapalıysa boş."""
+    from routers.kabin import musteri_bilgisi
+    try:
+        b = musteri_bilgisi(await KI.bilgi())
+    except KI.ServisHatasi:
+        return [], []
+    return ([m for m in b["malzemeler"] if (m.get("kalinlik") or 18) >= 10],      # arkalık levhaları (ince) hariç
+            b["bantlar"])
+
+
+def ozet_metin(ekstralar):
+    """Sipariş notu için okunur liste."""
+    if not ekstralar:
+        return ""
+    return "EK PARÇALAR (ölçülü levha):\n" + "\n".join(
+        f"- {e['adet']} × {e['ad']}: {e['boy']:g} × {e['en']:g} mm, {e['malzeme_ad'] or e['malzeme']}, bant: {e['bant_ad']}"
+        + (f" ({e['bant_kod']})" if e["bant_ad"] != "bantsız" and e["bant_kod"] else "") + (f" — {e['aciklama']}" if e["aciklama"] else "")
+        for e in ekstralar)
+
+
+def api_json(ekstralar):
+    return [{"name": e["ad"], "qty": int(e["adet"]), "length_mm": float(e["boy"]), "width_mm": float(e["en"]),
+             "material": e["malzeme"], "material_name": e["malzeme_ad"], "thickness_mm": e["kalinlik"],
+             "edge_band": {k: bool(e["bant"].get(k)) for k, _ad in KENARLAR},
+             "band_code": e["bant_kod"] if bant_metre(e) else "", "note": e["aciklama"] or ""} for e in ekstralar]
+
+
+@router.post("/magaza/ekstra")
+async def ekstra_ekle(request: Request):
+    from routers.magaza import GUEST_COOKIE, _ensure_guest_token, current_customer
+    f = await request.form()
+    cust = current_customer(request)
+    yeni_token = None
+    if cust:
+        sahip = cust["username"]
+    else:
+        sahip, yeni_token = _ensure_guest_token(request)
+
+    def don(mesaj=""):
+        resp = RedirectResponse("/magaza/sepet" + (f"?ekstra_hata={mesaj}" if mesaj else "") + "#ekparca", status_code=303)
+        if yeni_token:
+            resp.set_cookie(GUEST_COOKIE, yeni_token, httponly=True, samesite="lax", max_age=60 * 60 * 24 * 30)
+        return resp
+
+    malzemeler, bantlar = await secenekler()
+    mal = next((m for m in malzemeler if m["kod"] == f.get("malzeme")), None)
+    if not mal:
+        return don("Malzeme seçin")
+    try:
+        en, boy, adet = _sayi(f.get("en")), _sayi(f.get("boy")), int(_sayi(f.get("adet") or 1))
+    except (TypeError, ValueError):
+        return don("En ve boyu milimetre olarak girin")
+    if not (OLCU[0] <= en <= OLCU[1] and OLCU[0] <= boy <= OLCU[1]):
+        return don(f"En ve boy {OLCU[0]}–{OLCU[1]} mm arasında olmalı")
+    if not 1 <= adet <= 999:
+        return don("Adet 1–999 olmalı")
+    n = db.one("SELECT COUNT(*) n FROM ekstra_parca WHERE musteri=? AND order_id=0", (sahip,))
+    if (n or {}).get("n", 0) >= EN_COK:
+        return don("Sepette çok fazla ek parça var")
+    bant = {k: f.get(f"bant_{k}") == "1" for k, _ad in KENARLAR}
+    bant_kod = ""
+    if any(bant.values()):
+        bant_kod = f.get("bant_kod") if any(b["kod"] == f.get("bant_kod") for b in bantlar) else (bantlar[0]["kod"] if bantlar else "")
+    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+               (sahip, " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", mal["kod"], mal.get("ad") or mal["kod"],
+                float(mal.get("kalinlik") or 0), en, boy, adet, json.dumps(bant), bant_kod,
+                " ".join(str(f.get("aciklama") or "").split())[:200]))
+    return don()
+
+
+@router.post("/magaza/ekstra/{eid}/sil")
+async def ekstra_sil(request: Request, eid: int):
+    from routers.magaza import _owner
+    sahip, _g, _c = _owner(request)
+    if sahip:
+        db.execute("DELETE FROM ekstra_parca WHERE id=? AND musteri=? AND order_id=0", (eid, sahip))
+    return RedirectResponse("/magaza/sepet#ekparca", status_code=303)
+
+
+@router.post("/titaniumcam/kabin/ekstra/{eid}/sil")
+async def y_ekstra_sil(eid: int):
+    """Yönetici: siparişteki ek parçayı siler (sipariş değişti işareti konur)."""
+    e = db.one("SELECT order_id FROM ekstra_parca WHERE id=? AND order_id>0", (eid,))
+    if not e:
+        return RedirectResponse("/titaniumcam/kabin", status_code=303)
+    db.execute("DELETE FROM ekstra_parca WHERE id=?", (eid,))
+    db.execute("UPDATE cabinet_orders SET degisti=1 WHERE id=? AND claimed_by<>''", (e["order_id"],))
+    return RedirectResponse(f"/titaniumcam/kabin/siparis/{e['order_id']}?mesaj=Ek parça silindi", status_code=303)

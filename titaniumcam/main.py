@@ -51,6 +51,7 @@ from routers.titanium_api import router as titanium_router  # noqa: E402
 from routers.ayarlar import router as ayarlar_router  # noqa: E402
 from routers.acil_lisans import router as acil_router  # noqa: E402
 from routers.stand import router as stand_router  # noqa: E402
+from routers.ekstra import router as ekstra_router  # noqa: E402
 
 # Koltuk bölümü ek kütüphane (shapely) ister. Kurulu değilse site yine açılır; yalnız bu bölüm
 # "kütüphane eksik" uyarısı gösterir (çözüm: venv/bin/pip install -r requirements.txt).
@@ -70,6 +71,7 @@ app.include_router(titanium_router)
 app.include_router(ayarlar_router)
 app.include_router(acil_router)
 app.include_router(stand_router)
+app.include_router(ekstra_router)
 if koltuk_router is not None:
     app.include_router(koltuk_router)
 else:

@@ -68,6 +68,18 @@ Onaylı ve alınmamış siparişler, eskiden yeniye. `unclaimed=0&station=CNC-1`
   kabin satırıdır), `logo`. `logo` doluysa müşterinin yüklediği dosya `logo` alanındaki yoldan (site adresine göre, ör.
   `https://SITE/stand/logo/<ad>.png`) indirilir; baskı / grafik için kullanılır.
 
+- `extra_panels`: müşterinin dolapların yanında istediği ölçülü ek parçalar (yoksa `[]`). Kabin değildir; `lines`
+  içinde yer almaz. Yalnız ek parçadan oluşan siparişte `lines` boş olabilir. Okunur liste sipariş `note`unda da yazar.
+
+```json
+"extra_panels": [{"name": "Raf", "qty": 2, "length_mm": 1000.0, "width_mm": 500.0,
+  "material": "MDF18", "material_name": "MDF Beyaz", "thickness_mm": 18.0,
+  "edge_band": {"ust": true, "alt": false, "sol": true, "sag": false}, "band_code": "PVC1", "note": ""}]
+```
+
+  `length_mm` boy (damar yönü), `width_mm` en. Kenarlar: `ust` / `alt` kenarın uzunluğu en, `sol` / `sag` kenarın
+  uzunluğu boydur. `band_code` yalnız bantlı kenar varsa doludur.
+
 `GET /cabinet-orders/{id}` tek siparişi aynı biçimde döner.
 
 ## POST /cabinet-orders/{id}/claim

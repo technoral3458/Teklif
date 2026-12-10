@@ -83,6 +83,11 @@ def _zaman(t):
     return (t.replace(" ", "T") + "+03:00") if t else None
 
 
+def _ek_parcalar(oid):
+    from routers import ekstra as EK
+    return EK.api_json(EK.siparis_ekstralari(oid))
+
+
 def _siparis_json(o):
     lines = []
     for l in db.query("SELECT * FROM cabinet_order_lines WHERE order_id=? ORDER BY line_no", (o["id"],)):
@@ -96,7 +101,8 @@ def _siparis_json(o):
             "project": o["proje"] or "", "approved_at": _zaman(o["approved_at"]), "note": o["note"] or "",
             "claimed_by": o["claimed_by"] or None, "production_status": o["production_status"] or None,
             "changed_after_claim": bool(o["degisti"]), "lines": lines,
-            "stands": json.loads(o.get("stand_json") or "[]")}   # fuar standı: plan + kabin dışı kalemler
+            "stands": json.loads(o.get("stand_json") or "[]"),   # fuar standı: plan + kabin dışı kalemler
+            "extra_panels": _ek_parcalar(o["id"])}              # ölçülü ek parçalar (kabin değil)
 
 
 async def _govde(request):

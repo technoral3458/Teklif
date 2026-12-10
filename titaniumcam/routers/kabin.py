@@ -742,8 +742,10 @@ async def kabin_siparis(request: Request, proje: str = Form(""), note: str = For
     cust = current_customer(request)
     if not cust:                          # tasarım serbest; sipariş verirken giriş / üyelik
         return RedirectResponse("/magaza/giris?next=/magaza/sepet", status_code=303)
+    from routers import ekstra as EK
     sepet = db.query("SELECT * FROM kabin_taslak WHERE musteri=? AND sepette=1 ORDER BY id", (cust["username"],))
-    if not sepet:
+    ekstralar = EK.sepet_ekstralari(cust["username"])
+    if not sepet and not ekstralar:
         return RedirectResponse("/magaza/sepet", status_code=303)
     satirlar = []
     try:
@@ -771,6 +773,11 @@ async def kabin_siparis(request: Request, proje: str = Form(""), note: str = For
                     f"Fuar standı #{t['stand_id']} modülü" if t.get("stand_id") else ""))
         db.execute("UPDATE kabin_taslak SET sepette=0 WHERE id=?", (t["id"],))
     _stand_bilgisi(oid, [t for t, _v in satirlar])
+    if ekstralar:                         # ek parçalar siparişe bağlanır; okunur liste sipariş notuna da yazılır
+        db.execute("UPDATE ekstra_parca SET order_id=? WHERE musteri=? AND order_id=0", (oid, cust["username"]))
+        o = db.one("SELECT note FROM cabinet_orders WHERE id=?", (oid,))
+        db.execute("UPDATE cabinet_orders SET note=? WHERE id=?",
+                   ("\n\n".join(x for x in (o["note"], EK.ozet_metin(ekstralar)) if x)[:6000], oid))
     if kabin_onay_sekli(cust["username"]) == "otomatik":   # onaylı → TitaniumCam havuzuna (API) düşer
         db.execute("UPDATE cabinet_orders SET status='onayli', approved_at=datetime('now','localtime'), "
                    "approved_by='otomatik' WHERE id=?", (oid,))
@@ -792,7 +799,7 @@ async def kabin_siparis_goster(request: Request, oid: int):
     for l in lines:
         l["ozet"] = json.loads(l["ozet_json"] or "{}")
     return templates.TemplateResponse(request, "kabin_siparis.html", _musteri_ctx(
-        request, cust, o=o, lines=lines, standlar=_siparis_standlari(o)))
+        request, cust, o=o, lines=lines, standlar=_siparis_standlari(o), ekstralar=_siparis_ekstralari(oid)))
 
 
 # ══════════════════════════════════════════════════════════════════════════
@@ -826,7 +833,12 @@ async def y_siparis(request: Request, oid: int, hata: str = "", mesaj: str = "")
         l.pop("tkabin", None)
     return templates.TemplateResponse(request, "kabin_y_siparis.html", {
         "request": request, "o": o, "lines": lines, "DURUM_AD": DURUM_AD, "hata": hata, "mesaj": mesaj,
-        "standlar": _siparis_standlari(o)})
+        "standlar": _siparis_standlari(o), "ekstralar": _siparis_ekstralari(oid)})
+
+
+def _siparis_ekstralari(oid):
+    from routers import ekstra as EK
+    return EK.siparis_ekstralari(oid)
 
 
 def _siparis_standlari(o):
@@ -912,6 +924,7 @@ def _siparisi_sil(oid):
             db.execute("DELETE FROM kabin_taslak_surum WHERE taslak_id=?", (t["id"],))
             db.execute("DELETE FROM kabin_taslak WHERE id=?", (t["id"],))
     db.execute("DELETE FROM cabinet_order_lines WHERE order_id=?", (oid,))
+    db.execute("DELETE FROM ekstra_parca WHERE order_id=?", (oid,))
     db.execute("DELETE FROM cabinet_order_log WHERE order_id=?", (oid,))
     db.execute("DELETE FROM cabinet_orders WHERE id=?", (oid,))
 
