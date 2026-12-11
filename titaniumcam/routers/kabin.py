@@ -139,6 +139,30 @@ def oto_arkalik(sablon, bil):
     return ((sab or {}).get("alt_sablonlar") or {}).get("arkalik") or ""
 
 
+ARKALIK_TIP = (("KANAL", "Kanallı"), ("LAMBA", "Lambalı"), ("CAK", "Çakma"), ("YUZEY", "Çakma (yüzeyden)"))
+
+
+def arkalik_etiket(a):
+    """Müşteriye görünen ad: 'Kanallı · 8 mm' (tip motorun şablon tipinden)."""
+    tip = str(a.get("tip") or "").upper().replace("Ç", "C")
+    ad = next((t for k, t in ARKALIK_TIP if k in tip), str(a.get("tip") or "").capitalize())
+    return f"{ad} · {float(a.get('kalinlik') or 0):g} mm"
+
+
+def arkalik_ozel():
+    """Yöneticinin arkalık şablonu başına girdiği sayısal ayarlar (kanal ölçüleri…): {şablon: {alan: değer}}."""
+    return _ayar("arkalik_ozel", {}) or {}
+
+
+def arkalik_islemi(sablon, govde):
+    isl = {"tip": "ekle", "tur": "arkalik", "sablon": sablon,
+           "noktalar": [[float(govde["en"]) / 2, min(100.0, float(govde["boy"]) / 4)]]}
+    oz = arkalik_ozel().get(sablon)
+    if oz:
+        isl["secenek"] = {"ozel": oz}
+    return isl
+
+
 # ── Kabin tanımları: birim fiyat + müşteriye açık (yönetici: /titaniumcam/kabin/tanimlar) ──
 TANIM_TURLERI = ("sablon", "malzeme", "bant", "ray", "mentese", "arkalik", "kulp", "baglanti", "donati")
 DONATI = [("kanal", "Kanal", "m"), ("mentese", "Menteşe", "adet"), ("kulp", "Kulp", "adet"),
@@ -310,6 +334,7 @@ def _cevap(view, t, rol):
     else:
         out["fiyat"] = {"toplam": musteri_fiyati(f)}
     out["durum"] = _durum(t)
+    out["arkalik"] = t.get("arkalik") or ""
     return out
 
 
@@ -384,6 +409,7 @@ async def _editor_sayfa(request, tid, rol, taban):
                      KATALOG if t.get("model_id") else "/titaniumcam/kabin")
         if rol == "yonetici" else "/",
         "fiyat_ayar": fiyat_ayar(), "gorunum": gorunumler(gbil),
+        "arkaliklar": [{"ad": a["ad"], "etiket": arkalik_etiket(a)} for a in gbil.get("arkaliklar", [])],
     })
 
 
@@ -498,6 +524,37 @@ async def _ad(request, tid, rol):
     return JSONResponse({"ok": True, "ad": ad or "Dolap"})
 
 
+async def _arkalik_degistir(request, tid, rol):
+    """Dolabın arkalığını değiştirir: eski arkalık silinir, seçilen şablon (yöneticinin kanal ayarlarıyla) eklenir.
+    sablon '' = arkalıksız. Müşteri yalnız kendisine açık şablonları seçebilir."""
+    sahip = _sahip(request, rol)
+    t = _taslak(tid, sahip) if sahip else None
+    if not t:
+        return JSONResponse({"error": "Taslak bulunamadı"}, status_code=404)
+    try:
+        sablon = str((await request.json()).get("sablon") or "")
+    except (ValueError, AttributeError):
+        return JSONResponse({"error": "Geçersiz istek"}, status_code=422)
+    try:
+        bil = await KI.bilgi()
+        acik = (bil if rol == "yonetici" else musteri_bilgisi(bil))["arkaliklar"]
+        if sablon and not any(a["ad"] == sablon for a in acik):
+            return JSONResponse({"error": "Bu arkalık seçilemez"}, status_code=422)
+        view = await _goster(t, rol)
+        islemler = [{"tip": "sil", "id": p["id"]} for p in view["parcalar2b"] if p["tur"] == "arkalik"]
+        if sablon:
+            islemler.append(arkalik_islemi(sablon, view["govde"]))
+        if islemler:
+            view = await KI.islem(json.loads(t["kabin_json"]), islemler, rol,
+                                  izinler(rol) | {"ekle.arkalik", "duzenle.sil"})
+            _kaydet(t, view)
+    except KI.ServisHatasi as e:
+        return _hata(e)
+    t["arkalik"] = sablon or "-"
+    db.execute("UPDATE kabin_taslak SET arkalik=? WHERE id=?", (t["arkalik"], tid))
+    return JSONResponse(_cevap(view, t, rol))
+
+
 def _editor_rotalari(on_ek, rol):
     taban = on_ek + "/t/{tid}"
 
@@ -526,6 +583,10 @@ def _editor_rotalari(on_ek, rol):
         if ne not in ("ac", "tamam", "iptal"):
             return JSONResponse({"error": "Geçersiz"}, status_code=400)
         return await _panel(request, tid, rol, ne)
+
+    @router.post(taban + "/arkalik", name=f"arkalik_{rol}")
+    async def _ark(request: Request, tid: int):
+        return await _arkalik_degistir(request, tid, rol)
 
     @router.post(taban + "/ad", name=f"ad_{rol}")
     async def _a(request: Request, tid: int):
@@ -607,6 +668,7 @@ async def kabin_yeni(request: Request, sablon: str = Form(""), model: int = Form
         sahip = cust["username"]
     else:                                 # misafir: sepet çereziyle tanınır
         sahip, yeni_token = _ensure_guest_token(request)
+    secili_ark = ""
     ad = sablon
     try:
         if model:
@@ -627,14 +689,14 @@ async def kabin_yeni(request: Request, sablon: str = Form(""), model: int = Form
             izin = izinler("musteri")
             if ark and ark not in kapali_kodlar().get("arkalik", []):
                 # arkalık en başta eklenir (motorda sonuç aynı); ölçü değişince arkalık da uyar
-                islemler.append({"tip": "ekle", "tur": "arkalik", "sablon": ark,
-                                 "noktalar": [[olc["en"] / 2, min(100.0, olc["boy"] / 4)]]})
+                islemler.append(arkalik_islemi(ark, olc))
                 izin = izin | {"ekle.arkalik"}
+                secili_ark = ark
             view = await KI.islem(None, islemler, "musteri", izin)
     except KI.ServisHatasi as e:
         return RedirectResponse(f"/kabin?hata={e.mesaj}", status_code=303)
-    tid = db.execute("INSERT INTO kabin_taslak (musteri, ad, sablon, kabin_json) VALUES (?,?,?,?)",
-                     (sahip, ad, sablon, json.dumps(view["kabin"], ensure_ascii=False)))
+    tid = db.execute("INSERT INTO kabin_taslak (musteri, ad, sablon, kabin_json, arkalik) VALUES (?,?,?,?,?)",
+                     (sahip, ad, sablon, json.dumps(view["kabin"], ensure_ascii=False), secili_ark))
     t = db.one("SELECT * FROM kabin_taslak WHERE id=?", (tid,))
     db.execute("INSERT INTO kabin_taslak_surum (taslak_id, sira, kabin_json) VALUES (?,?,?)",
                (tid, 0, t["kabin_json"]))
@@ -1281,6 +1343,7 @@ async def y_kabinler(request: Request, sekme: str = "katalog", mesaj: str = ""):
     return templates.TemplateResponse(request, "kabinler.html", {"hazir": hazir,
         "request": request, "sekme": sekme, "mesaj": mesaj, "modeller": modeller, "gruplar": _gruplar(modeller),
         "sablonlar": bil["kabin_sablonlari"], "arkaliklar": bil["arkaliklar"], "oto_ark": ark,
+        "ark_ozel": arkalik_ozel(), "ark_kapali": set(kapali_kodlar().get("arkalik", [])), "arkalik_etiket": arkalik_etiket,
         "gorunum": gorunumler(bil), "fiyat": fiyat_ayar(), "birim": birim, "fy": fy,
         "kategoriler": sorted({m["grup"] for m in modeller} | {x["ad"] for x in bil["kabin_sablonlari"]})})
 
@@ -1350,6 +1413,32 @@ async def y_hazir_katalog(request: Request):
     return _git_katalog(msj)
 
 
+@router.post("/titaniumcam/kabin/modeller/arkalik-ayar")
+async def y_arkalik_ayar(request: Request):
+    """Arkalık seçenekleri: müşteriye açık mı + şablonun sayısal ayarları (kanal ölçüleri…). Boş = motor değeri."""
+    f = await request.form()
+    try:
+        bil = await KI.bilgi(yenile=True)
+    except KI.ServisHatasi as e:
+        return _git_katalog(e.mesaj)
+    ozel = {}
+    for a in bil["arkaliklar"]:
+        db.execute("INSERT INTO kabin_tanim (tur, kod, fiyat, acik) VALUES ('arkalik', ?, 0, ?) "
+                   "ON CONFLICT(tur, kod) DO UPDATE SET acik=excluded.acik", (a["ad"], 1 if f.get(f"acik:{a['ad']}") == "1" else 0))
+        for alan, motor in (a.get("alanlar") or {}).items():
+            ham = str(f.get(f"oz:{a['ad']}:{alan}") or "").replace(",", ".").strip()
+            if not ham:
+                continue
+            try:
+                v = max(0.0, min(1000.0, float(ham)))
+            except ValueError:
+                continue
+            if abs(v - float(motor)) > 1e-9:
+                ozel.setdefault(a["ad"], {})[alan] = v
+    _ayar_yaz("arkalik_ozel", ozel)
+    return _git_katalog("Arkalık seçenekleri kaydedildi")
+
+
 @router.post("/titaniumcam/kabin/modeller/arkalik")
 async def y_oto_arkalik(request: Request):
     f = await request.form()
@@ -1376,8 +1465,7 @@ async def y_model_yeni(ad: str = Form(...), sablon: str = Form(...), kategori: s
             raise KI.ServisHatasi("Şablon bulunamadı")
         ark = oto_arkalik(sablon, bil)
         if ark:
-            islemler.append({"tip": "ekle", "tur": "arkalik", "sablon": ark,
-                             "noktalar": [[sab["en"] / 2, min(100.0, sab["boy"] / 4)]]})
+            islemler.append(arkalik_islemi(ark, sab))
         view = await KI.islem(None, islemler, "yonetici", izinler("yonetici"))
     except KI.ServisHatasi as e:
         return _git_katalog(e.mesaj)

@@ -223,6 +223,7 @@ MIGRATIONS = [
     ("kabin_taslak", "stand_id", "INTEGER DEFAULT 0"),       # fuar standının modülü
     ("cabinet_orders", "stand_json", "TEXT DEFAULT ''"),     # siparişteki standlar (kabin dışı kalemler dahil)
     ("cabinet_orders", "kesim_json", "TEXT DEFAULT ''"),     # levha seçimi + kesim özeti (plaka, bant, donatı, delik)
+    ("kabin_taslak", "arkalik", "TEXT DEFAULT ''"),          # seçili arkalık şablonu ('-' = arkalıksız, '' = bilinmiyor)
     ("koltuk_proje", "sahip", "TEXT DEFAULT ''"),            # müşteri / misafir anahtarı ('' = yöneticinin projesi)
     ("koltuk_proje", "durum", "TEXT DEFAULT ''"),            # '' taslak | 'talep' (müşteri teklif istedi)
     ("koltuk_proje", "musteri_not", "TEXT DEFAULT ''"),

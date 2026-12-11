@@ -443,11 +443,41 @@ def _sablon(k: Any, tur: str, ad: Any) -> Any:
     return tn.eleman_sablonu(t, ad)
 
 
+def _sayisal_alanlar(o: Any) -> dict[str, Any]:
+    """Şablonun sayısal alanları (ör. arkalıkta kanal derinliği / kenardan mesafe). Yönetici ekranında
+    görünür ve web'den "ozel" seçeneğiyle değiştirilebilir. Alan adları motorun kendi adlarıdır."""
+    try:
+        import dataclasses
+        adlar = [f.name for f in dataclasses.fields(o)] if dataclasses.is_dataclass(o) else list(vars(o))
+        out = {}
+        for a in adlar:
+            v = getattr(o, a, None)
+            if not a.startswith("_") and isinstance(v, (int, float)) and not isinstance(v, bool):
+                out[a] = v
+        return out
+    except Exception:  # noqa: BLE001 — bilgi çıktısı bu yüzden bozulmasın
+        return {}
+
+
+def _ozel_uygula(s: Any, ozel: Any) -> None:
+    """Yöneticinin web'de girdiği sayısal şablon ayarları (yalnız şablonda var olan sayısal alanlar)."""
+    if not isinstance(ozel, dict):
+        raise Hata("Geçersiz özel ayar")
+    izinli = _sayisal_alanlar(s)
+    for alan, v in ozel.items():
+        if alan not in izinli:
+            raise Hata(f"Bu alan değiştirilemez: {alan}")
+        setattr(s, alan, type(izinli[alan])(_sayi(v, alan, 0, 1000)))
+
+
 def _secenek_uygula(s: Any, tur: str, secenek: Any) -> None:
     if secenek in (None, {}):
         return
     if not isinstance(secenek, dict):
         raise Hata("Geçersiz seçenekler")
+    if tur == "arkalik" and "ozel" in secenek:
+        secenek = dict(secenek)
+        _ozel_uygula(s, secenek.pop("ozel"))
     izin = {**SECENEK["ortak"], **SECENEK.get(tur, {})}
     for alan, v in secenek.items():
         if alan == "bant":
@@ -909,7 +939,9 @@ def bilgi() -> dict:
                               ("dikeybolme", "yataybolme", "raf", "yataykayit", "dikeykayit",
                                "arkalik", "kapak", "kulp", "cekmece")},
         "arkaliklar": [{"ad": a, "tip": tn.eleman_sablonu("arkalik", a).tip.name,
-                        "kalinlik": tn.eleman_sablonu("arkalik", a).kalinlik}
+                        "kalinlik": tn.eleman_sablonu("arkalik", a).kalinlik,
+                        "malzeme": str(getattr(tn.eleman_sablonu("arkalik", a), "malzeme", "") or ""),
+                        "alanlar": _sayisal_alanlar(tn.eleman_sablonu("arkalik", a))}
                        for a in tn.eleman_sablon_adlari("arkalik")],
         "kulplar": {a: {f: (getattr(tn.eleman_sablonu("kulp", a), f).name
                             if isinstance(getattr(tn.eleman_sablonu("kulp", a), f), Enum)

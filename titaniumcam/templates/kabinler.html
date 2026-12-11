@@ -128,6 +128,33 @@
     </div>
     <button class="bg-slate-900 text-white rounded-lg px-4 py-2 mt-3">Kaydet</button>
   </form>
+
+  <form method="post" action="/titaniumcam/kabin/modeller/arkalik-ayar" class="bg-white rounded-2xl shadow p-5 text-sm" id="arkalik-ayar">
+    <h2 class="font-semibold mb-1">Arkalık seçenekleri ve kanal ayarı</h2>
+    <p class="text-slate-500 mb-3">Müşteri tasarım ekranında "Arkalık" düğmesinden burada açık olanları seçer (kanallı, lambalı, çakma; 5 mm, 8 mm…).
+      Şablonlar TitaniumCam Tanımlar'dan gelir; yeni tip ya da kalınlık orada eklenir. Sayısal alanlar şablonun motor ayarlarıdır
+      (kanal derinliği, kenardan mesafe gibi): değer yazarsanız web'den eklenen arkalıklarda o kullanılır, boş bırakırsanız motorun değeri.</p>
+    <div class="space-y-3">
+      {% for a in arkaliklar %}
+      <div class="border rounded-xl p-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div><b>{{ arkalik_etiket(a) }}</b> <span class="text-slate-400">{{ a.ad }}{% if a.malzeme %} · {{ a.malzeme }}{% endif %}</span></div>
+          <label class="flex items-center gap-2"><input type="checkbox" name="acik:{{ a.ad }}" value="1" {% if a.ad not in ark_kapali %}checked{% endif %}> Müşteriye açık</label>
+        </div>
+        {% if a.alanlar %}
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 mt-2">
+          {% for alan, motor in a.alanlar.items() %}
+          <label class="text-xs text-slate-600">{{ alan }}
+            <input name="oz:{{ a.ad }}:{{ alan }}" inputmode="decimal" value="{{ '%g'|format(ark_ozel[a.ad][alan]) if a.ad in ark_ozel and alan in ark_ozel[a.ad] else '' }}"
+                   placeholder="{{ '%g'|format(motor) }}" class="mt-1 border rounded-lg px-2 py-1.5 w-full text-sm {{ 'border-emerald-500 bg-emerald-50' if a.ad in ark_ozel and alan in ark_ozel[a.ad] }}"></label>
+          {% endfor %}
+        </div>
+        {% endif %}
+      </div>
+      {% else %}<div class="text-slate-400">Motorda arkalık şablonu tanımlı değil.</div>{% endfor %}
+    </div>
+    <button class="bg-slate-900 text-white rounded-lg px-4 py-2 mt-3">Kaydet</button>
+  </form>
 </div>
 
 {% else %}

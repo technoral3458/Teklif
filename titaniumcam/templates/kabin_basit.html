@@ -145,6 +145,7 @@
 const BASE = {{ taban|tojson }};
 const BILGI = {{ bilgi|tojson }};
 const IZIN = new Set({{ izinler|tojson }});
+const ARKALIKLAR = {{ arkaliklar|tojson }};       // müşteriye açık arkalık şablonları: [{ad, etiket}]
 const SINIR = {{ sinir|tojson }};
 const K = KabinCizim;
 const GOR = {{ gorunum|tojson }};
@@ -169,6 +170,7 @@ const IK = {   // ikonlar
   duzenle: '<path d="M4 20h4l11-11-4-4L4 16z"/>',
   kapat: '<path d="M6 6l12 12M18 6L6 18"/>',
   kamera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
+  arkalik: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 3v18M4 12h4" stroke-dasharray="2 2"/>',
 };
 const ikon = n => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${IK[n]}</svg>`;
 const sayi = n => (Math.round(n * 10) / 10).toLocaleString('tr-TR');
@@ -256,18 +258,20 @@ function dock() {
     h += dbtn('olcu', 'Ölçü', 'olcu', 'ana');
     if ((IZIN.has('govde.malzeme') || IZIN.has('parca.malzeme')) && panelMalzemeleri().length > 1) h += dbtn('malzeme', 'Renk', 'malzeme');
     h += dbtn('geri', 'Geri al', 'geri', '', !d.geri) + dbtn('ileri', 'İleri al', 'ileri', '', !d.ileri);
+    if (ARKALIKLAR.length) h += dbtn('arkalik', 'Arkalık', 'arkalik');
     h += dbtn('render', 'Render', 'kamera');
   }
   $('dockIc').innerHTML = h;
   // masaüstü panel: ölçü ve renk zaten açık; seçim yokken geri / ileri
   const d = S.v.durum || {};
   $('pAraclar').innerHTML = (p || S.goz) ? h.replace('<span>Kapat</span>', '<span>Bırak</span>')
-    : dbtn('geri', 'Geri al', 'geri', '', !d.geri) + dbtn('ileri', 'İleri al', 'ileri', '', !d.ileri) + dbtn('gizle', S.onGizli ? 'Kapakları göster' : 'Kapakları gizle', 'kapak');
+    : dbtn('geri', 'Geri al', 'geri', '', !d.geri) + dbtn('ileri', 'İleri al', 'ileri', '', !d.ileri) + (ARKALIKLAR.length ? dbtn('arkalik', 'Arkalık', 'arkalik') : '') + dbtn('gizle', S.onGizli ? 'Kapakları göster' : 'Kapakları gizle', 'kapak');
 }
 async function aracTik(e) {
   const b = e.target.closest('[data-k]'); if (!b || b.disabled) return;
   const k = b.dataset.k;
   if (k === 'render') return renderSayfa();
+  if (k === 'arkalik') return arkalikSayfa();
   if (k === 'gizle') return $('icGoster').click();
   if (k === 'bırak') { S.goz = null; S.parca = null; ciz(); dock(); ipucu(); }
   else if (k === 'geri' || k === 'ileri') { const v = await istek('/' + k, {}); if (v) { uygula(v); tost(k === 'geri' ? 'Geri alındı' : 'İleri alındı'); } }
@@ -442,6 +446,25 @@ async function renkTik(e, kok) {
     }
     if (v) tost('Renk değişti');
 }
+// Arkalık: yöneticinin açtığı şablonlardan biri (kanallı / lambalı / çakma, kalınlık) ya da arkalıksız
+function arkalikSayfa() {
+  const varMi = S.v.parcalar2b.some(p => p.tur === 'arkalik');
+  const secili = S.v.arkalik && S.v.arkalik !== '-' ? S.v.arkalik : (varMi ? null : '');
+  const kart = (deger, baslik, alt) => `<button type="button" data-ark="${K.esc(deger)}" class="w-full text-left rounded-2xl border-2 px-4 py-3 ${secili === deger ? 'border-emerald-500 bg-emerald-50' : 'border-slate-200 bg-white'}">
+      <div class="font-semibold text-[15px]">${K.esc(baslik)}</div>${alt ? `<div class="text-xs text-slate-500">${K.esc(alt)}</div>` : ''}</button>`;
+  sayfaAc('Arkalık', `<p class="text-sm text-slate-500">Dolabın arkalığını seçin. Kanallı: yan panellerdeki kanala girer · Lambalı: arkadan lambaya oturur · Çakma: arkadan çakılır.</p>
+    <div class="space-y-2" id="arkSec">${ARKALIKLAR.map(a => kart(a.ad, a.etiket, a.ad)).join('')}${kart('', 'Arkalıksız', 'Arkası açık dolap')}</div>
+    ${secili === null ? '<p class="text-xs text-slate-400">Bu dolapta bir arkalık var; değiştirmek için seçin.</p>' : ''}`, birincil('Kapat'));
+  $('uygula').onclick = () => sayfaKapat();
+  $('arkSec').onclick = async e => {
+    const b = e.target.closest('[data-ark]'); if (!b) return;
+    $('arkSec').style.opacity = .5; $('arkSec').style.pointerEvents = 'none';
+    const v = await istek('/arkalik', {sablon: b.dataset.ark});
+    if (v) { uygula(v); tost(b.dataset.ark ? 'Arkalık değişti' : 'Arkalık kaldırıldı'); sayfaKapat(); }
+    else if ($('arkSec')) { $('arkSec').style.opacity = 1; $('arkSec').style.pointerEvents = ''; }
+  };
+}
+
 function malzemeSayfa() {
   sayfaAc('Renk ve malzeme', renkIcerik() + `<p class="text-xs text-slate-400">Seçtiğiniz renk gerçek görünümde hemen görünür.</p>`, birincil('Tamam'));
   $('sayfaIc').onclick = e => renkTik(e, $('sayfaIc'));
