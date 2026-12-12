@@ -638,6 +638,16 @@ async function kapakPenceresi(duzenlenen) {
 }
 
 // ── çekmece penceresi (solda kartlar, sağda canlı şema) ────────────────
+// çekmece kasası: Kabinler → Çekmece ayarları'ndaki malzeme; yoksa 16 mm şablon değeri
+const KASA = (() => {
+  const m = BILGI.malzemeler.find(x => x.kod === ({{ cekmece_ayar.kasa_malzeme|tojson }} || 'MDF16')) || BILGI.malzemeler.find(x => x.kod === 'MDF16');
+  return m ? {kod: m.kod, kal: m.kalinlik || 16} : {kod: BILGI.malzemeler[0].kod, kal: BILGI.malzemeler[0].kalinlik || 16};
+})();
+document.addEventListener('change', e => {                    // kasa malzemesi değişince kalınlık malzemenin kalınlığı olur
+  if (e.target.name !== 'kmalzeme') return;
+  const m = BILGI.malzemeler.find(x => x.kod === e.target.value), k = document.querySelector('[name=kkal]');
+  if (m && m.kalinlik && k) k.value = m.kalinlik;
+});
 async function cekmecePenceresi(duzenlenen) {
   const p0 = duzenlenen ? S.v.parcalar2b.find(p => p.id === duzenlenen) : null;
   const n0 = p0 && p0.grup ? S.v.parcalar2b.filter(p => p.grup === p0.grup).length : 3;
@@ -652,7 +662,7 @@ async function cekmecePenceresi(duzenlenen) {
     <div id="kanalAlan" class="grid grid-cols-2 gap-2 hidden">${sec('tmalzeme', [['', 'Kasa malzemesi'], ...malzemeler()], '', 'Taban malzemesi')}${say('tkal', 0, 'Kalınlık (0 = kasa)')}${say('tkanal', 8, 'Kanal derinliği')}${say('talt', 10, 'Alttan mesafe')}</div>
     ${kulpAlanlari()}
     <details class="border rounded-xl p-3"><summary class="text-sm font-medium cursor-pointer">Diğer ayarlar</summary>
-      <div class="grid grid-cols-2 gap-2 mt-2">${sec('kmalzeme', malzemeler(), 'MDF16', 'Kasa malzemesi')}${say('kkal', 16, 'Kasa kalınlığı')}
+      <div class="grid grid-cols-2 gap-2 mt-2">${sec('kmalzeme', malzemeler(), KASA.kod, 'Kasa malzemesi')}${say('kkal', KASA.kal, 'Kasa kalınlığı')}
       ${say('kyuk', 0, 'Kasa yüksekliği (0 = ray)')}${say('kder', 0, 'Kasa derinliği (0 = ray)')}${say('ksol', 0, 'Yan boşluk sol')}${say('ksag', 0, 'Yan boşluk sağ')}
       ${sec('malzeme', malzemeler(), 'MDF18', 'Başlık malzemesi')}</div></details>`;
   const topla = () => {

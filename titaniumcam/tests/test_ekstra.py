@@ -170,3 +170,32 @@ def test_olcuye_kesim_sayfasi(o):
     assert yeni[1]["musteri"].startswith("guest:")
     s = c.get("/magaza/sepet").text
     assert "Proje: Çocuk odası" in s and "2 menteşe" in s
+
+
+def test_cekmece_ayari(o):
+    """Yöneticinin çekmece ayarı müşterinin çekmece işlemlerine uygulanır; müşteri kasa alanlarını kendi belirleyemez."""
+    from routers.kabin import cekmece_ayar, cekmece_islemi
+    a = o["admin"]
+    assert cekmece_ayar() == {"kasa_malzeme": "", "ic_acik": True, "ic_yan_bosluk": 0.0}
+    ekle = {"tip": "ekle", "tur": "cekmece", "adet": 3, "secenek": {"raytipi": "R1", "ic": True, "kasa_kalinlik": 3, "kasa_malzeme": "X"}}
+    # ayar yokken: şablon değeri kalır, müşterinin gönderdiği kasa alanları atılır
+    assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1", "ic": True}
+    assert cekmece_islemi(ekle, "yonetici") is ekle                       # yönetici editörü kendi değerini yollar
+
+    r = a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": "YOK18"}, follow_redirects=False)
+    assert "tanımlarda+yok" in unquote(r.headers["location"]) and cekmece_ayar()["kasa_malzeme"] == ""
+    a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": "MDF18", "ic_yan_bosluk": "12,5", "ic_acik": "1"}, follow_redirects=False)
+    assert cekmece_ayar() == {"kasa_malzeme": "MDF18", "ic_acik": True, "ic_yan_bosluk": 12.5}
+    assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1", "ic": True, "kasa_malzeme": "MDF18",
+                                                         "kasa_bosluk_sol": 12.5, "kasa_bosluk_sag": 12.5}
+    duz = {"tip": "grup_duzenle", "id": "c1", "secenek": {"raytipi": "R1", "ic": False}}
+    assert cekmece_islemi(duz, "musteri")["secenek"] == {"raytipi": "R1", "ic": False, "kasa_malzeme": "MDF18"}
+    # ray sorgusuna malzeme eklenmez; kapak düzenleme ve başka işlemler değişmez
+    assert cekmece_islemi({"tip": "ray_kontrol", "sablon": "S", "secenek": {"ic": True}}, "musteri")["secenek"] == {"ic": True}
+    kapak = {"tip": "grup_duzenle", "id": "k1", "secenek": {"tip": "DISTAN"}}
+    assert cekmece_islemi(kapak, "musteri") is kapak and cekmece_islemi({"tip": "goster"}, "musteri") == {"tip": "goster"}
+
+    # iç çekmece müşteriye kapatılırsa seçenek atılır
+    a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": ""}, follow_redirects=False)
+    assert cekmece_ayar() == {"kasa_malzeme": "", "ic_acik": False, "ic_yan_bosluk": 0.0}
+    assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1"}

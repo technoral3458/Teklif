@@ -145,6 +145,7 @@
 const BASE = {{ taban|tojson }};
 const BILGI = {{ bilgi|tojson }};
 const IZIN = new Set({{ izinler|tojson }});
+const CEKMECE = {{ cekmece_ayar|tojson }};           // {ic_acik}: iç çekmece seçeneği müşteriye açık mı
 const ARKALIKLAR = {{ arkaliklar|tojson }};       // müşteriye açık arkalık şablonları: [{ad, etiket}]
 const SINIR = {{ sinir|tojson }};
 const K = KabinCizim;
@@ -607,7 +608,7 @@ function onuKapali(z) {            // bu bölmenin önünde kapak / çekmece var
   // tek noktaya değil alana bakılır)
   let ortulu = 0;
   for (const p of S.v.parcalar2b) {
-    if (!ONLER.has(p.tur)) continue;
+    if (!ONLER.has(p.tur) || p.ic) continue;                 // iç çekmece önü kapatmaz: üstüne kapak gelebilir
     const w = Math.min(z.x2, p.kutu.x2) - Math.max(z.x1, p.kutu.x1), h = Math.min(z.y2, p.kutu.y2) - Math.max(z.y1, p.kutu.y1);
     if (w > 0 && h > 0) ortulu += w * h;
   }
@@ -694,21 +695,39 @@ async function cekmeceSayfa(p) {
   if (!p && gozYok()) return;
   const n0 = p ? (p.grup ? S.v.parcalar2b.filter(x => x.grup === p.grup).length : 1) : 3;
   const sab = (BILGI.eleman_sablonlari.cekmece || [])[0];
-  // ray: bu dolaba sığan ilk (müşteriye açık) ray otomatik
-  const r = await istek('/islem', {islem: {tip: 'ray_kontrol', sablon: sab}, onizle: true});
-  const ray = r && BILGI.raylar.find(x => r.sonuc.raylar[x.kod]);
+  const icVar = CEKMECE.ic_acik, ic0 = !!(p && p.ic);
+  // ray: bu dolaba sığan ilk (müşteriye açık) ray otomatik; iç çekmecede kasa daha kısa olduğundan ayrıca sorulur
+  const raylar = {};
+  const rayBul = async ic => {
+    if (!(ic in raylar)) {
+      const r = await istek('/islem', {islem: {tip: 'ray_kontrol', sablon: sab, secenek: ic ? {ic: true} : {}}, onizle: true});
+      raylar[ic] = (r && BILGI.raylar.find(x => r.sonuc.raylar[x.kod])) || null;
+    }
+    return raylar[ic];
+  };
+  let ray = await rayBul(ic0);
   if (!ray) { tost('Bu derinliğe uygun çekmece rayı yok', true); return; }
   sayfaAc(p ? 'Çekmeceleri düzenle' : 'Çekmece ekle', `<div><div class="etiket">Kaç çekmece?</div>${adim('n', n0, 1, 6)}</div>
+    ${icVar ? `<div><div class="etiket">Çekmece yeri</div>${seg('icyer', [['dis', 'Önde (görünür)'], ['ic', 'İçeride (kapak arkasında)']], ic0 ? 'ic' : 'dis')}
+      <div class="text-xs text-slate-500 mt-1" id="icNot">${ic0 ? 'İç çekmecenin önüne sonradan kapak ekleyebilirsiniz.' : ''}</div></div>` : ''}
     ${(k => kulpSecici(false, k.yon, k.yer))(mevcutKulp(p, false) || {yon: 'YATAY', yer: 'ortaust'})}
-    <div class="text-sm text-slate-500">Ray: <b>${K.esc(ray.ad)}</b> (derinliğe göre otomatik)</div>
+    <div class="text-sm text-slate-500">Ray: <b id="rayAd">${K.esc(ray.ad)}</b> (derinliğe göre otomatik)</div>
     <div id="onBilgi" class="text-sm text-slate-500 min-h-[20px]"></div>`, birincil(p ? 'Kaydet' : 'Çekmece ekle'));
+  const icMi = () => icVar && deger().icyer === 'ic';
   const topla = () => {
     const f = deger(); kulpGuncelle(f, false);
-    const base = {sablon: sab, adet: f.n, secenek: {raytipi: ray.kod}, kulp: kulpNesne(f)};
+    const base = {sablon: sab, adet: f.n, secenek: {raytipi: ray.kod, ...(icVar ? {ic: f.icyer === 'ic'} : {})}, kulp: kulpNesne(f)};
     return p ? {tip: 'grup_duzenle', id: p.id, ...base} : {tip: 'ekle', tur: 'cekmece', ...base, noktalar: [[S.goz.x, S.goz.y]]};
   };
   let z = null;
   const onizle = () => { clearTimeout(z); z = setTimeout(async () => {
+    if (icVar) {                                             // yer değişince raya yeniden bakılır
+      const yeniRay = await rayBul(icMi());
+      if (!$('onBilgi')) return;
+      if ($('icNot')) $('icNot').textContent = icMi() ? 'İç çekmecenin önüne sonradan kapak ekleyebilirsiniz.' : '';
+      if (!yeniRay) { $('uygula').disabled = true; $('onBilgi').textContent = 'Bu derinlikte iç çekmeceye uygun ray yok.'; return; }
+      ray = yeniRay; $('rayAd').textContent = ray.ad;
+    }
     const v = await istek('/islem', {islem: topla(), onizle: true});
     if (!$('onBilgi')) return;
     if (!v) { $('uygula').disabled = true; $('onBilgi').textContent = ''; return; }

@@ -85,6 +85,7 @@ def test_arkalik_secimi(o):
     a = o["admin"]
     # yönetici ekranı: şablonlar, motor alanları
     s = a.get("/titaniumcam/kabinler").text
+    assert "Çekmece ayarları" in s and "Şablondaki gibi" in s
     assert "Arkalık seçenekleri ve kanal ayarı" in s and "Kanallı · 8 mm" in s and "kanal_derinlik" in s and 'placeholder="18"' in s
     # kanal ayarı: Kanalli 8 için derinlik 10, geri 20 (motorla aynı değer / boş / geçersiz saklanmaz); Çakma müşteriye kapalı
     a.post("/titaniumcam/kabin/modeller/arkalik-ayar", data={

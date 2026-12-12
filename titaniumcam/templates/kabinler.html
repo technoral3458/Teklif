@@ -129,6 +129,24 @@
     <button class="bg-slate-900 text-white rounded-lg px-4 py-2 mt-3">Kaydet</button>
   </form>
 
+  <form method="post" action="/titaniumcam/kabin/modeller/cekmece-ayar" class="bg-white rounded-2xl shadow p-5 text-sm" id="cekmece-ayar">
+    <h2 class="font-semibold mb-1">Çekmece ayarları</h2>
+    <p class="text-slate-500 mb-3">Müşterinin tasarım ekranından eklediği çekmecelere uygulanır. Kasa malzemesini seçmezseniz TitaniumCam'deki
+      çekmece şablonunun malzemesi (ör. 16 mm) kullanılır; seçerseniz kasa o malzemeyle ve onun kalınlığıyla hesaplanır.</p>
+    <div class="grid sm:grid-cols-3 gap-3 items-end">
+      <label class="block">Kasa malzemesi
+        <select name="kasa_malzeme" class="mt-1 border rounded-lg px-2 py-2 w-full bg-white">
+          <option value="">Şablondaki gibi</option>
+          {% for m in kasa_malzemeler %}<option value="{{ m.kod }}" {{ 'selected' if cekmece_ayar.kasa_malzeme == m.kod }}>{{ m.ad }}{% if m.kalinlik %} · {{ '%g'|format(m.kalinlik) }} mm{% endif %}</option>{% endfor %}
+        </select></label>
+      <label class="block">İç çekmecede yan boşluk (mm)
+        <input name="ic_yan_bosluk" inputmode="decimal" value="{{ '%g'|format(cekmece_ayar.ic_yan_bosluk) if cekmece_ayar.ic_yan_bosluk else '' }}" placeholder="motor değeri" class="mt-1 border rounded-lg px-2 py-2 w-full"></label>
+      <label class="flex items-center gap-2 pb-2"><input type="checkbox" name="ic_acik" value="1" {{ 'checked' if cekmece_ayar.ic_acik }} class="w-4 h-4"> Müşteri iç çekmece (kapak arkasında) seçebilsin</label>
+    </div>
+    <p class="text-xs text-slate-400 mt-2">Yan boşluk: iç çekmecenin kasası menteşeye ve kapağa çarpmasın diye iki yanda bırakılan pay. Boşluğu kapatan dolgu parçası ayrıca üretilmez.</p>
+    <button class="bg-slate-900 text-white rounded-lg px-4 py-2 mt-3">Kaydet</button>
+  </form>
+
   <form method="post" action="/titaniumcam/kabin/modeller/arkalik-ayar" class="bg-white rounded-2xl shadow p-5 text-sm" id="arkalik-ayar">
     <h2 class="font-semibold mb-1">Arkalık seçenekleri ve kanal ayarı</h2>
     <p class="text-slate-500 mb-3">Müşteri tasarım ekranında "Arkalık" düğmesinden burada açık olanları seçer (kanallı, lambalı, çakma; 5 mm, 8 mm…).

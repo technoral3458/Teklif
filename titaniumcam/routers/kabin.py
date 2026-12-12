@@ -166,6 +166,38 @@ def arkalik_islemi(sablon, govde):
     return isl
 
 
+def cekmece_ayar():
+    """Web'den eklenen çekmeceler (Yönetici → Kabinler): kasa malzemesi ('' = motor şablonundaki), müşteriye iç çekmece
+    seçeneği, iç çekmecede kasanın iki yanında bırakılacak boşluk (kapak / menteşe payı; 0 = motor değeri)."""
+    a = _ayar("cekmece", {}) or {}
+    try:
+        yan = max(0.0, min(50.0, float(a.get("ic_yan_bosluk") or 0)))
+    except (TypeError, ValueError):
+        yan = 0.0
+    return {"kasa_malzeme": str(a.get("kasa_malzeme") or ""), "ic_acik": a.get("ic_acik", True) is not False, "ic_yan_bosluk": yan}
+
+
+def cekmece_islemi(isl, rol):
+    """Çekmece ekleme / düzenleme işlemine yöneticinin çekmece ayarını uygular (müşteri bu alanları kendi belirleyemez)."""
+    if rol != "musteri" or not isinstance(isl, dict):
+        return isl
+    sec = isl.get("secenek")
+    cekmece = (isl.get("tip") == "ekle" and isl.get("tur") == "cekmece") or \
+              (isl.get("tip") in ("grup_duzenle", "ray_kontrol") and isinstance(sec, dict) and ("raytipi" in sec or "ic" in sec))
+    if not cekmece:
+        return isl
+    a = cekmece_ayar()
+    sec = {k: v for k, v in (sec if isinstance(sec, dict) else {}).items() if not k.startswith("kasa_")}
+    if not a["ic_acik"]:
+        sec.pop("ic", None)
+    if isl.get("tip") != "ray_kontrol":
+        if a["kasa_malzeme"]:
+            sec["kasa_malzeme"] = a["kasa_malzeme"]          # kalınlığı motor malzemeden alır
+        if sec.get("ic") is True and a["ic_yan_bosluk"]:
+            sec["kasa_bosluk_sol"] = sec["kasa_bosluk_sag"] = a["ic_yan_bosluk"]
+    return {**isl, "secenek": sec}
+
+
 # ── Kabin tanımları: birim fiyat + müşteriye açık (yönetici: /titaniumcam/kabin/tanimlar) ──
 TANIM_TURLERI = ("sablon", "malzeme", "bant", "ray", "mentese", "arkalik", "kulp", "baglanti", "donati")
 DONATI = [("kanal", "Kanal", "m"), ("mentese", "Menteşe", "adet"), ("kulp", "Kulp", "adet"),
@@ -413,6 +445,7 @@ async def _editor_sayfa(request, tid, rol, taban):
         if rol == "yonetici" else "/",
         "fiyat_ayar": fiyat_ayar(), "gorunum": gorunumler(gbil),
         "arkaliklar": [{"ad": a["ad"], "etiket": arkalik_etiket(a)} for a in gbil.get("arkaliklar", [])],
+        "cekmece_ayar": cekmece_ayar(),
     })
 
 
@@ -459,7 +492,7 @@ async def _islem(request, tid, rol):
             taban = json.loads(t["panel_taban"])
         else:
             taban = json.loads(t["kabin_json"])
-        view = await KI.islem(taban, islemler, rol, izinler(rol))
+        view = await KI.islem(taban, [cekmece_islemi(i, rol) for i in islemler], rol, izinler(rol))
     except KI.ServisHatasi as e:
         return _hata(e)
     if not onizle:
@@ -1346,6 +1379,7 @@ async def y_kabinler(request: Request, sekme: str = "katalog", mesaj: str = ""):
     return templates.TemplateResponse(request, "kabinler.html", {"hazir": hazir,
         "request": request, "sekme": sekme, "mesaj": mesaj, "modeller": modeller, "gruplar": _gruplar(modeller),
         "sablonlar": bil["kabin_sablonlari"], "arkaliklar": bil["arkaliklar"], "oto_ark": ark,
+        "cekmece_ayar": cekmece_ayar(), "kasa_malzemeler": [m for m in bil["malzemeler"] if (m.get("kalinlik") or 18) >= 10],
         "ark_ozel": arkalik_ozel(), "ark_kapali": set(kapali_kodlar().get("arkalik", [])), "arkalik_etiket": arkalik_etiket,
         "gorunum": gorunumler(bil), "fiyat": fiyat_ayar(), "birim": birim, "fy": fy,
         "kategoriler": sorted({m["grup"] for m in modeller} | {x["ad"] for x in bil["kabin_sablonlari"]})})
@@ -1414,6 +1448,24 @@ async def y_hazir_katalog(request: Request):
     if hatali:
         msj += " · kurulamayan: " + ", ".join(hatali)
     return _git_katalog(msj)
+
+
+@router.post("/titaniumcam/kabin/modeller/cekmece-ayar")
+async def y_cekmece_ayar(request: Request):
+    f = await request.form()
+    try:
+        bil = await KI.bilgi(yenile=True)
+    except KI.ServisHatasi as e:
+        return _git_katalog(e.mesaj)
+    mal = str(f.get("kasa_malzeme") or "")
+    if mal and not any(m["kod"] == mal for m in bil["malzemeler"]):
+        return _git_katalog("Kasa malzemesi tanımlarda yok")
+    try:
+        yan = max(0.0, min(50.0, float(str(f.get("ic_yan_bosluk") or 0).replace(",", "."))))
+    except ValueError:
+        yan = 0.0
+    _ayar_yaz("cekmece", {"kasa_malzeme": mal, "ic_acik": f.get("ic_acik") == "1", "ic_yan_bosluk": yan})
+    return _git_katalog("Çekmece ayarları kaydedildi")
 
 
 @router.post("/titaniumcam/kabin/modeller/arkalik-ayar")
