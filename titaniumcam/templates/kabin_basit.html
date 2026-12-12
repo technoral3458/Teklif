@@ -173,6 +173,7 @@ const IK = {   // ikonlar
   sil: '<path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14"/>',
   duzenle: '<path d="M4 20h4l11-11-4-4L4 16z"/>',
   kapat: '<path d="M6 6l12 12M18 6L6 18"/>',
+  kert: '<path d="M4 4h16v10h-6v6H4z"/>',
   kamera: '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
   arkalik: '<rect x="4" y="3" width="16" height="18" rx="1.5"/><path d="M8 3v18M4 12h4" stroke-dasharray="2 2"/>',
 };
@@ -249,7 +250,8 @@ function dock() {
   const p = S.parca && S.v.parcalar2b.find(x => x.id === S.parca);
   if (p) {
     if (ONLER.has(p.tur) && IZIN.has('ekle.' + p.tur)) h += dbtn('duzenle', 'Düzenle', 'duzenle', 'ana');
-    if (komsular(S.v, p)) h += dbtn('konum', 'Konum', 'olcu', 'ana');
+    if (kertilir(p.id)) h += dbtn('kert', p.kertmeler && p.kertmeler.length ? 'Kertme (' + p.kertmeler.length + ')' : 'Kert', 'kert', 'ana');
+    if (p.tur !== 'govde' && komsular(S.v, p)) h += dbtn('konum', 'Konum', 'olcu', 'ana');
     if (p.tur !== 'govde' && p.tur !== 'arkalik' && IZIN.has('duzenle.sil')) h += dbtn('sil', 'Sil', 'sil', 'tehlike');
     h += dbtn('bırak', 'Kapat', 'kapat');
   } else if (S.goz) {
@@ -281,6 +283,7 @@ async function aracTik(e) {
   if (k === 'bırak') { S.goz = null; S.parca = null; ciz(); dock(); ipucu(); }
   else if (k === 'geri' || k === 'ileri') { const v = await istek('/' + k, {}); if (v) { uygula(v); tost(k === 'geri' ? 'Geri alındı' : 'İleri alındı'); } }
   else if (k === 'sil') { const id = S.parca; S.parca = null; if (await islem({tip: 'sil', id})) tost('Silindi'); }
+  else if (k === 'kert') kertmeSayfa(S.v.parcalar2b.find(x => x.id === S.parca));
   else if (k === 'konum') konumSayfa(S.v.parcalar2b.find(x => x.id === S.parca));
   else if (k === 'duzenle') { const p = S.v.parcalar2b.find(x => x.id === S.parca); p.tur === 'kapak' ? kapakSayfa(p) : cekmeceSayfa(p); }
   else ({olcu: olcuSayfa, malzeme: malzemeSayfa, raf: rafSayfa, bolme: bolmeSayfa, kapak: () => kapakSayfa(), cekmece: () => cekmeceSayfa()})[k]();
@@ -307,6 +310,7 @@ $('s2').addEventListener('click', e => {
   const yakin = g && yakinParca(e);           // ince raf / bölmeye yakın dokunuş o parçayı seçer
   if (yakin) { S.parca = yakin; S.goz = null; }
   else if (p && !['govde', 'arkalik'].includes(p.dataset.tur)) { S.parca = p.dataset.id; S.goz = null; }
+  else if (p && p.dataset.tur === 'govde' && kertilir(p.dataset.id)) { S.parca = p.dataset.id; S.goz = null; }
   else if (g || o) { S.goz = gozNesne(+(g || o).dataset.goz); S.parca = null; }
   else { S.goz = null; S.parca = null; }
   ciz(); dock(); ipucu();
@@ -322,7 +326,7 @@ document.querySelectorAll('[data-gor]').forEach(b => b.addEventListener('click',
   $('s2').classList.toggle('hidden', S.gorunum === '3b'); $('v3').classList.toggle('hidden', S.gorunum !== '3b');
   if (S.gorunum === '3b' && !k3) k3 = new KabinGercek.KabinGercek($('v3'), (id, e, goz) => {
     if (goz != null) { S.goz = gozNesne(goz); S.parca = null; }
-    else if (id) { const p = S.v.parcalar2b.find(x => x.id === id); if (p && ['govde', 'arkalik'].includes(p.tur)) return; S.parca = id; S.goz = null; }
+    else if (id) { const p = S.v.parcalar2b.find(x => x.id === id); if (p && ['govde', 'arkalik'].includes(p.tur) && !kertilir(id)) return; S.parca = id; S.goz = null; }
     else { S.goz = null; S.parca = null; }
     ciz(); dock(); ipucu();
   });
@@ -788,6 +792,76 @@ function komsular(v, p) {
   const nok = z => z && [(z.x1 + z.x2) / 2, (z.y1 + z.y2) / 2];
   return {yatay, a: olc(a), b: olc(b), na: nok(a), nb: nok(b)};
 }
+// ── kertme (gövde panelinin köşesinden dikdörtgen kesim) ───────────────
+function kertilir(id) {
+  const p = S.v && S.v.parcalar2b.find(x => x.id === id);
+  return !!(p && p.tur === 'govde' && p.panel && IZIN.has('duzenle.kertme'));
+}
+function kertmeSayfa(p) {
+  const dusey = p.panel === 'sol' || p.panel === 'sag', k = p.kutu;
+  // panelin düzlemi: yan = derinlik × yükseklik (ön solda); tabla = genişlik × derinlik (ön altta)
+  const W = dusey ? k.z2 - k.z1 : k.x2 - k.x1, H = dusey ? k.y2 - k.y1 : k.z2 - k.z1;
+  const U1 = dusey ? [['ust', 'Üst'], ['alt', 'Alt']] : [['sol', 'Sol'], ['sag', 'Sağ']], U2 = [['on', 'Ön'], ['arka', 'Arka']];
+  const olcuAd = dusey ? 'Yükseklik' : 'Genişlik', olcuMax = Math.floor(dusey ? H : W), derMax = Math.floor(dusey ? W : H);
+  let liste = (p.kertmeler || []).map(x => ({...x}));
+  const sec = {uc1: dusey ? 'alt' : 'sol', uc2: 'arka'};
+  const bul = () => liste.find(x => x.uc1 === sec.uc1 && x.uc2 === sec.uc2);
+  const vars = () => dusey ? {olcu: 100, derinlik: 20} : {olcu: 50, derinlik: 50};
+  function cizim(ek) {                                   // ek: henüz uygulanmamış (yazılan) kertme
+    const hep = ek ? liste.filter(x => !(x.uc1 === ek.uc1 && x.uc2 === ek.uc2)).concat([ek]) : liste;
+    const o = Math.min(220 / W, 150 / H), w = W * o, h = H * o, x0 = (240 - w) / 2, y0 = (170 - h) / 2;
+    const kutu = x => {                                  // kertmenin çizimdeki dikdörtgeni
+      const a = (dusey ? x.derinlik : x.olcu) * o, b = (dusey ? x.olcu : x.derinlik) * o;
+      const sag = dusey ? x.uc2 === 'arka' : x.uc1 === 'sag', ust = dusey ? x.uc1 === 'ust' : x.uc2 === 'arka';
+      return [sag ? x0 + w - a : x0, ust ? y0 : y0 + h - b, Math.min(a, w), Math.min(b, h)];
+    };
+    const kose = (a, b) => { const sag = dusey ? b === 'arka' : a === 'sag', ust = dusey ? a === 'ust' : b === 'arka'; return [sag ? x0 + w : x0, ust ? y0 : y0 + h]; };
+    return `<svg viewBox="0 0 240 190" class="w-full max-w-[300px] mx-auto block" role="img" aria-label="Panel ve kertmeler">
+      <rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#e2e8f0" stroke="#334155" stroke-width="1.5"/>
+      ${hep.map(x => { const [a, b, c, d] = kutu(x); const s = x.uc1 === sec.uc1 && x.uc2 === sec.uc2; return `<rect x="${a}" y="${b}" width="${c}" height="${d}" fill="#fff" stroke="${s ? '#059669' : '#dc2626'}" stroke-width="1.5" stroke-dasharray="4 3"/>`; }).join('')}
+      ${U1.flatMap(([a]) => U2.map(([b]) => { const [cx, cy] = kose(a, b); const s = a === sec.uc1 && b === sec.uc2; return `<circle cx="${cx}" cy="${cy}" r="${s ? 9 : 7}" fill="${s ? '#059669' : '#fff'}" stroke="${s ? '#047857' : '#64748b'}" stroke-width="2" data-kose="${a},${b}" style="cursor:pointer"/>`; })).join('')}
+      <text x="${x0}" y="${y0 + h + 16}" font-size="10" fill="#64748b">${dusey ? 'ön' : 'sol'}</text><text x="${x0 + w}" y="${y0 + h + 16}" font-size="10" fill="#64748b" text-anchor="end">${dusey ? 'arka' : 'sağ'}</text>
+      ${dusey ? '' : `<text x="120" y="${y0 - 5}" font-size="10" fill="#64748b" text-anchor="middle">arka</text><text x="120" y="${y0 + h + 16}" font-size="10" fill="#64748b" text-anchor="middle">ön</text>`}
+    </svg>`;
+  }
+  function govde() {
+    const m = bul(), d = m || vars();
+    return `<p class="text-sm text-slate-500">${dusey ? 'Yan panelin' : 'Tablanın'} köşesinden dikdörtgen kesim (süpürgelik, boru, kolon payı). Köşeyi seçin, ölçüyü girin.</p>
+      <div id="kertCizim">${cizim({...sec, ...d})}</div>
+      <div><div class="etiket">Köşe</div><div class="grid grid-cols-2 gap-2">${U1.flatMap(([a, aa]) => U2.map(([b, ba]) => {
+        const var_ = liste.some(x => x.uc1 === a && x.uc2 === b), s = a === sec.uc1 && b === sec.uc2;
+        return `<button type="button" data-kose="${a},${b}" class="h-11 rounded-xl border-2 text-sm font-semibold ${s ? 'border-emerald-600 bg-emerald-50 text-emerald-800' : 'border-slate-200 bg-white'}">${aa} ${ba.toLocaleLowerCase('tr')}${var_ ? ' ✓' : ''}</button>`; })).join('')}</div></div>
+      <div class="grid grid-cols-2 gap-3">
+        <div><div class="etiket"><span>${olcuAd} (mm)</span></div>${adim('kOlcu', d.olcu, 1, olcuMax, 5)}</div>
+        <div><div class="etiket"><span>Derinlik (mm)</span></div>${adim('kDer', d.derinlik, 1, derMax, 5)}</div>
+      </div>
+      ${m ? '<button type="button" id="kertSil" class="w-full h-11 rounded-xl border border-red-200 text-red-600 text-sm font-semibold">Bu köşedeki kertmeyi kaldır</button>' : ''}
+      <div id="kertHata" class="text-sm text-red-600"></div>`;
+  }
+  const yenile = () => { $('sayfaIc').innerHTML = govde(); $('uygula').textContent = bul() ? 'Güncelle' : 'Kert'; };
+  async function gonder(yeni, mesaj) {
+    const v = await islem({tip: 'kertme', panel: p.panel, kertmeler: yeni});
+    if (!v) { const h = $('kertHata'); if (h) h.textContent = 'Kertme uygulanamadı. Ölçüleri kontrol edin.'; return; }
+    tost(mesaj); sayfaKapat('tamam');
+  }
+  sayfaAc(p.ad + ' — kertme', govde(), ikincil('Vazgeç', 'vazgec') + birincil(bul() ? 'Güncelle' : 'Kert'));
+  $('sayfaIc').onclick = e => {
+    const ks = e.target.closest('[data-kose]');
+    if (ks) { [sec.uc1, sec.uc2] = ks.dataset.kose.split(','); yenile(); return; }
+    if (e.target.id === 'kertSil') gonder(liste.filter(x => x !== bul()), 'Kertme kaldırıldı');
+  };
+  $('sayfaIc').oninput = () => {                           // ölçü değişince çizimi canlı güncelle
+    const f = deger();
+    $('kertCizim').innerHTML = cizim({uc1: sec.uc1, uc2: sec.uc2, olcu: Math.max(0, +f.kOlcu || 0), derinlik: Math.max(0, +f.kDer || 0)});
+  };
+  $('vazgec').onclick = () => sayfaKapat('iptal');
+  $('uygula').onclick = () => {
+    const f = deger(), olcu = +f.kOlcu, der = +f.kDer;
+    if (!(olcu >= 1 && olcu <= olcuMax) || !(der >= 1 && der <= derMax)) { $('kertHata').textContent = `${olcuAd} 1–${olcuMax}, derinlik 1–${derMax} mm arasında olmalı`; return; }
+    gonder(liste.filter(x => x !== bul()).concat([{uc1: sec.uc1, uc2: sec.uc2, olcu, derinlik: der}]), 'Kertme eklendi');
+  };
+}
+
 async function konumSayfa(p) {
   const n = komsular(S.v, p); if (!n) return;
   const [ea, eb] = n.yatay ? ['Altındaki boşluk (mm)', 'Üstündeki boşluk (mm)'] : ['Solundaki boşluk (mm)', 'Sağındaki boşluk (mm)'];

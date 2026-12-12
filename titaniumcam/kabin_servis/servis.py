@@ -579,6 +579,29 @@ def _eleman(k: Any, eid: Any) -> Any:
 # ══════════════════════════════════════════════════════════════════════════
 # İşlemler
 # ══════════════════════════════════════════════════════════════════════════
+KERTME_EN_COK = 4                         # panel başına (köşe başına bir kertme)
+
+
+def _kertme_uclari(ad: str) -> tuple[tuple[str, str], tuple[str, str]]:
+    """Gövde panelinin kertme köşesi: yan (düşey) üst|alt + ön|arka; tabla (yatay) sol|sağ + ön|arka."""
+    return (("ust", "alt") if ad in ("sol", "sag") else ("sol", "sag")), ("on", "arka")
+
+
+def _kertme_listesi(ad: str, p: Any) -> list[dict[str, Any]]:
+    """Paneldeki köşe kertmeleri (yan dahil / kolon kertmeleri hariç) — web ekranı için."""
+    u1, u2 = _kertme_uclari(ad)
+    out = []
+    for km in getattr(p, "kertmeler", None) or []:
+        kel = str(getattr(km, "kose", "")).split("_")
+        a = next((w for w in kel if w in u1), None)
+        b = next((w for w in kel if w in u2), None)
+        if getattr(km, "yan_dahil", False) or a is None or b is None:
+            continue
+        out.append({"uc1": a, "uc2": b, "olcu": _r(km.yukseklik if ad in ("sol", "sag") else km.genislik),
+                    "derinlik": _r(km.derinlik)})
+    return out
+
+
 def _izinli(alan: str, izinler: set[str]) -> None:
     if alan not in izinler:
         raise Hata(f"Bu alanı değiştirme yetkiniz yok: {alan}")
@@ -694,6 +717,38 @@ def islem_uygula(k: Any, islem: dict, izinler: set[str]) -> dict:
         _eleman(k, islem.get("id"))
         if not E.sil(k, islem["id"]):
             raise Hata("Silinemedi")
+        return sonuc
+
+    if tip == "kertme":                   # gövde panelinin köşe kertmeleri (liste bütünüyle değişir)
+        _izinli("duzenle.kertme", izinler)
+        ad = islem.get("panel")
+        if ad not in k.paneller or not k.paneller[ad].mevcut:
+            raise Hata("Panel bulunamadı")
+        liste = islem.get("kertmeler")
+        if not isinstance(liste, list) or len(liste) > KERTME_EN_COK:
+            raise Hata("Geçersiz kertme listesi")
+        p = k.paneller[ad]
+        u1, u2 = _kertme_uclari(ad)
+        dusey = ad in ("sol", "sag")
+        yeni, koseler = [], set()
+        for x in liste:
+            if not isinstance(x, dict):
+                raise Hata("Geçersiz kertme")
+            a, b = _sec(x.get("uc1"), u1, "Köşe"), _sec(x.get("uc2"), u2, "Köşe")
+            if (a, b) in koseler:
+                raise Hata("Aynı köşede iki kertme olamaz")
+            koseler.add((a, b))
+            km = M.Kertme(kose=f"{a}_{b}", derinlik=_sayi(x.get("derinlik"), "Derinlik", 1, OLCU_MAX))
+            olcu = _sayi(x.get("olcu"), "Yükseklik" if dusey else "Genişlik", 1, OLCU_MAX)
+            if dusey:
+                km.yukseklik = olcu
+            else:
+                km.genislik = olcu
+            yeni.append(km)
+        onceki = k.kopya()
+        # kolon ("yan dahil") kertmeleri bu ekrandan yönetilmez: olduğu gibi kalır
+        p.kertmeler = [km for km in (p.kertmeler or []) if getattr(km, "yan_dahil", False)] + yeni
+        E.degisiklik_uygula(k, onceki)
         return sonuc
 
     if tip == "goz_olcu":
@@ -846,7 +901,8 @@ def gorunum(k: Any, cab: Any, rol: str) -> dict[str, Any]:
     for ad, p in k.paneller.items():
         if p.mevcut:
             p2.append({"id": f"govde.{ad}", "tur": "govde", "ad": adlar.get(C.GOVDE_ID.get(ad, ""), ad),
-                       "katman": "govde", "kutu": _kutu(p.kutu), "malzeme": p.malzeme})
+                       "katman": "govde", "kutu": _kutu(p.kutu), "malzeme": p.malzeme,
+                       "panel": ad, "kertmeler": _kertme_listesi(ad, p)})
     for e in k.elemanlar():
         if getattr(e, "gizle", False):
             continue

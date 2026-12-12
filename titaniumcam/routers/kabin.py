@@ -59,7 +59,7 @@ VARSAYILAN_YETKI = {
     # teknik elemanlar: müşteri seçmez (arkalık şablona göre otomatik eklenir)
     **{f"ekle.{t}": "Y" for t in ("arkalik", "dikeykayit", "yataykayit", "usttabla")},
     # Parça işleme
-    "duzenle.sil": "M", "parca.malzeme": "M", "parca.bant": "M", "parca.damar": "M",
+    "duzenle.sil": "M", "duzenle.kertme": "M", "parca.malzeme": "M", "parca.bant": "M", "parca.damar": "M",
     "parca.onek": "Y", "parca.arkaek": "Y",
 }
 
