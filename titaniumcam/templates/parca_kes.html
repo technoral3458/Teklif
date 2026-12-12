@@ -4,8 +4,12 @@
 <style>
   .doku-ahsap { background-image: repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 9px, rgba(255,255,255,.14) 9px 11px, transparent 11px 19px); }
   .doku-parlak { background-image: linear-gradient(135deg, rgba(255,255,255,.65), transparent 45%, rgba(255,255,255,.25) 60%, transparent 75%); }
-  .kenar { background: #cbd5e1; transition: background .12s, transform .12s; }
-  .kenar[aria-pressed="true"] { background: #059669; }
+  .kenar { background: #fff; border: 2px dashed #94a3b8; transition: background .12s, transform .12s, box-shadow .12s; display: grid; place-items: center; color: #fff; font-size: 10px; font-weight: 800; line-height: 1; }
+  .kenar:hover { border-color: #059669; }
+  .kenar[aria-pressed="true"] { background: #059669; border: 2px solid #047857; box-shadow: 0 0 0 3px rgba(5,150,105,.25); }
+  .kenar[aria-pressed="true"]::after { content: "✓"; }
+  .kenar:focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }
+  #onizle { border: 3px solid #cbd5e1; }
   .kenar:active { transform: scale(.96); }
   .olcu { -moz-appearance: textfield; } .olcu::-webkit-outer-spin-button, .olcu::-webkit-inner-spin-button { -webkit-appearance: none; }
 </style>
@@ -57,7 +61,7 @@
     <div class="bg-slate-50 border-t p-3 sm:p-4 flex items-center gap-4 sm:gap-6">
       {# parçanın kendisi: kenarına dokun = bantla #}
       <div class="relative flex-none w-[136px] h-[112px]" role="group" aria-label="Bantlanacak kenarlar">
-        <div id="onizle" class="absolute inset-[18px] rounded-sm border border-slate-300 grid place-items-center text-center text-[11px] leading-tight text-slate-700 font-semibold"></div>
+        <div id="onizle" class="absolute inset-[18px] rounded-sm grid place-items-center text-center text-[11px] leading-tight text-slate-700 font-semibold"></div>
         {% for k, ad, cls in (('ust', 'Üst', 'left-[18px] right-[18px] top-0 h-[14px]'), ('alt', 'Alt', 'left-[18px] right-[18px] bottom-0 h-[14px]'), ('sol', 'Sol', 'top-[18px] bottom-[18px] left-0 w-[14px]'), ('sag', 'Sağ', 'top-[18px] bottom-[18px] right-0 w-[14px]')) %}
         <button type="button" data-kenar="{{ k }}" aria-pressed="false" aria-label="{{ ad }} kenar" title="{{ ad }} kenar" class="kenar absolute {{ cls }} rounded-full"></button>
         {% endfor %}
@@ -69,6 +73,12 @@
           <button type="button" data-hazir="{{ kod }}" class="hazir px-3 py-1.5 rounded-full border text-sm font-semibold bg-white">{{ ad }}</button>
           {% endfor %}
         </div>
+        <div class="flex flex-wrap gap-x-4 gap-y-1.5 mt-2 text-sm" role="group" aria-label="Bantlı kenarlar">
+          {% for k, ad in (('ust', 'Üst'), ('alt', 'Alt'), ('sol', 'Sol'), ('sag', 'Sağ')) %}
+          <label class="inline-flex items-center gap-1.5 font-medium text-slate-700 cursor-pointer"><input type="checkbox" data-kutu="{{ k }}" class="w-4 h-4 accent-emerald-600"> {{ ad }}</label>
+          {% endfor %}
+        </div>
+        <p class="hidden sm:block text-xs text-slate-400 mt-1">Ölçü yazarken <kbd class="border rounded px-1 bg-white text-slate-600">Boşluk</kbd> tuşu bant seçimini sırayla değiştirir.</p>
         {% if bantlar|length > 1 %}
         <div class="flex flex-wrap gap-1.5 mt-2" id="bantTurleri" role="group" aria-label="Bant türü">
           {% for b in bantlar %}<button type="button" data-bantkod="{{ b.kod }}" class="bantkod px-2.5 py-1 rounded-lg border text-xs font-semibold bg-white">{{ b.ad }}</button>{% endfor %}
@@ -159,6 +169,8 @@
     const yer = {ust: `left:${dx}px;right:${dx}px;top:${dy - 18}px`, alt: `left:${dx}px;right:${dx}px;bottom:${dy - 18}px`,
                  sol: `top:${dy}px;bottom:${dy}px;left:${dx - 18}px`, sag: `top:${dy}px;bottom:${dy}px;right:${dx - 18}px`};
     $$('.kenar').forEach(x => { x.style.cssText = yer[x.dataset.kenar]; x.setAttribute('aria-pressed', !!S.bant[x.dataset.kenar]); });
+    for (const [a, yon] of [['ust', 'Top'], ['alt', 'Bottom'], ['sol', 'Left'], ['sag', 'Right']]) k.style['border' + yon + 'Color'] = S.bant[a] ? '#059669' : '#cbd5e1';
+    $$('[data-kutu]').forEach(x => { x.checked = !!S.bant[x.dataset.kutu]; });
     k.textContent = b > 0 && e > 0 ? `${$('#gBoy').value} × ${$('#gEn').value}` : 'kenara dokun';
     const secili = KENAR.filter(([a]) => S.bant[a]).map(x => x[0]).join(',');
     $$('.hazir').forEach(x => { const s = x.dataset.hazir === secili; x.classList.toggle('bg-emerald-600', s); x.classList.toggle('text-white', s); x.classList.toggle('border-emerald-600', s); x.classList.toggle('bg-white', !s); });
@@ -168,6 +180,7 @@
     for (const id of ['#ekle', '#ekleTel']) $(id).textContent = S.duzen >= 0 ? '✓ Güncelle' : (id === '#ekle' ? '＋ Ekle' : '＋ Listeye ekle');
   }
   $$('.kenar').forEach(x => x.addEventListener('click', () => { S.bant[x.dataset.kenar] = !S.bant[x.dataset.kenar]; formCiz(); sakla(); }));
+  $$('[data-kutu]').forEach(x => x.addEventListener('change', () => { S.bant[x.dataset.kutu] = x.checked; formCiz(); sakla(); }));
   $$('.hazir').forEach(x => x.addEventListener('click', () => { S.bant = {}; x.dataset.hazir.split(',').filter(Boolean).forEach(a => S.bant[a] = true); formCiz(); sakla(); }));
   $$('.bantkod').forEach(x => x.addEventListener('click', () => { S.bantKod = x.dataset.bantkod; formCiz(); sakla(); }));
   $('#menAz').addEventListener('click', () => { S.mentese = Math.max(0, S.mentese - 1); formCiz(); });
@@ -200,6 +213,11 @@
   }
   $('#ekle').addEventListener('click', ekle); $('#ekleTel').addEventListener('click', ekle);
   $('#giris').addEventListener('keydown', e => {
+    if (e.key === ' ' && e.target.classList.contains('olcu')) {          // ölçü kutusunda boşluk: sıradaki bant seçimi
+      e.preventDefault();
+      const d = $$('.hazir'), i = d.findIndex(x => x.classList.contains('bg-emerald-600'));
+      return d[(i + 1) % d.length].click();
+    }
     if (e.key !== 'Enter' || e.target.tagName !== 'INPUT') return;
     e.preventDefault();
     if (e.target.id === 'gBoy' && !ayir() && !$('#gEn').value.trim()) return $('#gEn').focus();
