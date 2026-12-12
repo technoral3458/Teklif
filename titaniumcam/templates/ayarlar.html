@@ -49,7 +49,7 @@
   <h2 class="font-semibold text-lg mb-1">Müşteriler</h2>
   <p class="text-sm text-slate-500 mb-3">Kabin onay şekli müşteri bazında: "Genel ayar" seçiliyse yukarıdaki ayar geçerli.</p>
   <table class="w-full text-sm">
-    <thead class="text-slate-500"><tr><th class="text-left p-2">Müşteri</th><th class="text-left p-2">Telefon</th><th class="text-right p-2">Kabin sip.</th><th class="text-left p-2">Kabin onay şekli</th></tr></thead>
+    <thead class="text-slate-500"><tr><th class="text-left p-2">Müşteri</th><th class="text-left p-2">Telefon</th><th class="text-right p-2">Kabin sip.</th><th class="text-left p-2">Kabin onay şekli</th><th class="p-2"></th></tr></thead>
     <tbody>
     {% for m in musteriler %}
     <tr class="border-t">
@@ -61,8 +61,11 @@
           <option value="yonetici" {% if m.onay_sekli == 'yonetici' %}selected{% endif %}>Yönetici onaylar</option>
           <option value="otomatik" {% if m.onay_sekli == 'otomatik' %}selected{% endif %}>Otomatik</option>
         </select></form></td>
+      <td class="p-2 text-right"><form method="post" action="/titaniumcam/ayarlar/musteri/{{ m.id }}/sil"
+            onsubmit="return confirm('{{ m.username }} silinsin mi?\n\nHesabı, taslakları ve sepeti silinir. Verdiği siparişler kayıt olarak kalır. Geri alınamaz.')">
+        <button class="text-sm font-medium text-red-600 hover:underline">Sil</button></form></td>
     </tr>
-    {% else %}<tr><td colspan="4" class="p-4 text-center text-slate-500">Henüz müşteri yok.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="5" class="p-4 text-center text-slate-500">Henüz müşteri yok.</td></tr>{% endfor %}
     </tbody>
   </table>
 </div>

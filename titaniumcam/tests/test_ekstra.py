@@ -249,3 +249,21 @@ def test_cekmece_ayari(o):
     a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": ""}, follow_redirects=False)
     assert cekmece_ayar() == {"kasa_malzeme": "", "ic_acik": False, "ic_yan_bosluk": 0.0}
     assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1"}
+
+
+def test_musteri_silme(o):
+    """Yönetici müşteri hesabını siler: taslak ve sepet gider, sipariş kalır; yönetici hesabı silinmez."""
+    db, a = o["db"], o["admin"]
+    uid = db.execute("INSERT INTO membrane_users (username, password_hash, role) VALUES (?,?,?)", ("ali@x.com", "x", "customer"))
+    tid = db.execute("INSERT INTO kabin_taslak (musteri, kabin_json) VALUES (?,?)", ("ali@x.com", "{}"))
+    db.execute("INSERT INTO kabin_taslak_surum (taslak_id, sira, kabin_json) VALUES (?,?,?)", (tid, 0, "{}"))
+    db.execute("INSERT INTO ekstra_parca (musteri, order_id, malzeme, en, boy) VALUES (?,?,?,?,?)", ("ali@x.com", 0, "MDF18", 100, 100))
+    db.execute("INSERT INTO ekstra_parca (musteri, order_id, malzeme, en, boy) VALUES (?,?,?,?,?)", ("ali@x.com", 7, "MDF18", 100, 100))
+    yon = db.one("SELECT id FROM membrane_users WHERE role='admin'")["id"]
+    a.post(f"/titaniumcam/ayarlar/musteri/{yon}/sil", follow_redirects=False)
+    assert db.one("SELECT id FROM membrane_users WHERE id=?", (yon,))
+    r = a.post(f"/titaniumcam/ayarlar/musteri/{uid}/sil", follow_redirects=False)
+    assert r.status_code == 303
+    assert not db.one("SELECT id FROM membrane_users WHERE id=?", (uid,))
+    assert not db.query("SELECT id FROM kabin_taslak WHERE musteri='ali@x.com'") and not db.query("SELECT id FROM kabin_taslak_surum WHERE taslak_id=?", (tid,))
+    assert [x["order_id"] for x in db.query("SELECT order_id FROM ekstra_parca WHERE musteri='ali@x.com'")] == [7]

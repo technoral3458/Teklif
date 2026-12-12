@@ -73,6 +73,22 @@ async def musteri_onay(uid: int, onay_sekli: str = Form("")):
     return RedirectResponse("/titaniumcam/ayarlar?mesaj=Müşteri ayarı kaydedildi#musteriler", status_code=303)
 
 
+@router.post("/titaniumcam/ayarlar/musteri/{uid}/sil")
+async def musteri_sil(uid: int):
+    """Müşteri hesabını siler: giriş, taslaklar ve sepet gider; verilmiş siparişler kayıt olarak kalır."""
+    u = db.one("SELECT username FROM membrane_users WHERE id=? AND role='customer'", (uid,))
+    if not u:
+        return RedirectResponse("/titaniumcam/ayarlar?mesaj=Müşteri bulunamadı#musteriler", status_code=303)
+    ad = u["username"]
+    for t in db.query("SELECT id FROM kabin_taslak WHERE musteri=?", (ad,)):
+        db.execute("DELETE FROM kabin_taslak_surum WHERE taslak_id=?", (t["id"],))
+    db.execute("DELETE FROM kabin_taslak WHERE musteri=?", (ad,))
+    db.execute("DELETE FROM ekstra_parca WHERE musteri=? AND order_id=0", (ad,))
+    db.execute("DELETE FROM kesim_secim WHERE musteri=?", (ad,))
+    db.execute("DELETE FROM membrane_users WHERE id=? AND role='customer'", (uid,))
+    return RedirectResponse("/titaniumcam/ayarlar?mesaj=Müşteri silindi#musteriler", status_code=303)
+
+
 @router.post("/titaniumcam/ayarlar/hesap", response_class=HTMLResponse)
 async def hesap(request: Request, mevcut: str = Form(...), yeni_ad: str = Form(""),
                 yeni_sifre: str = Form(""), yeni_sifre2: str = Form("")):
