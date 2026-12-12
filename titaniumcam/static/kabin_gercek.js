@@ -20,14 +20,14 @@ window.KabinGercek = (() => {
     const taban = new T.Color(renk), R = taban.r * 255, G = taban.g * 255, B = taban.b * 255;
     const n1 = gurultu1(64, 7), n2 = gurultu1(256, 11), n3 = gurultu1(16, 3), gozenek = rastgele(5);
     const dalga = new Float32Array(N);
-    for (let i = 0; i < N; i++) dalga[i] = 9 * Math.sin(2 * Math.PI * i / N * 2 + 1.3) + 4 * Math.sin(2 * Math.PI * i / N * 5 + 0.4);
+    for (let i = 0; i < N; i++) dalga[i] = 3.2 * Math.sin(2 * Math.PI * i / N * 2 + 1.3) + 1.3 * Math.sin(2 * Math.PI * i / N * 5 + 0.4);
     for (let py = 0; py < N; py++) {
       for (let px = 0; px < N; px++) {
-        const yy = py + dalga[px] + 6 * n3(px / 64);
+        const yy = py + dalga[px] + 2.5 * n3(px / 64);
         const halka = n1(yy / 16);                                  // yıllık halka bantları
         const ince = n2(yy / 4);                                    // ince damar
-        let s = 0.9 + 0.12 * (halka - 0.5) + 0.06 * (ince - 0.5);
-        s -= 0.16 * Math.pow(Math.abs(Math.sin(halka * 9.0)), 14);  // koyu damar çizgileri
+        let s = 0.93 + 0.10 * (halka - 0.5) + 0.05 * (ince - 0.5);
+        s -= 0.09 * Math.pow(Math.abs(Math.sin(halka * 9.0)), 10);  // koyu damar çizgileri
         if (gozenek() < 0.012) s -= 0.07;                           // gözenek
         const i = (py * N + px) * 4;
         d[i] = Math.min(255, R * s); d[i + 1] = Math.min(255, G * s); d[i + 2] = Math.min(255, B * s); d[i + 3] = 255;
@@ -51,12 +51,12 @@ window.KabinGercek = (() => {
       while (px < N) {
         const L = N * (0.45 + rr() * 0.4), sx = rr() * (1024 - 200), sy = rr() * (1024 - h);
         x.drawImage(kaynak, sx, sy, 200, h, px, i * h, L, h);
-        x.fillStyle = `rgba(${rr() < 0.5 ? '255,240,220' : '60,35,15'},${0.04 + rr() * 0.08})`;
+        x.fillStyle = `rgba(${rr() < 0.5 ? '255,240,220' : '60,35,15'},${0.02 + rr() * 0.05})`;
         x.fillRect(px, i * h, L, h);
-        x.fillStyle = 'rgba(40,25,10,0.55)'; x.fillRect(px, i * h, 2, h);   // uç derzi
+        x.fillStyle = 'rgba(40,25,10,0.35)'; x.fillRect(px, i * h, 1.5, h);   // uç derzi
         px += L;
       }
-      x.fillStyle = 'rgba(40,25,10,0.5)'; x.fillRect(0, i * h, N, 2);      // boy derzi
+      x.fillStyle = 'rgba(40,25,10,0.32)'; x.fillRect(0, i * h, N, 1.5);      // boy derzi
     }
     const t = new T.CanvasTexture(c);
     t.wrapS = t.wrapT = T.RepeatWrapping; t.encoding = T.sRGBEncoding; t.anisotropy = 8;
@@ -108,17 +108,27 @@ window.KabinGercek = (() => {
         const pm = new T.PMREMGenerator(r);
         s.environment = pm.fromScene(new T.RoomEnvironment(), 0.04).texture;
       }
-      s.add(new T.HemisphereLight(0xffffff, 0xcfc8bd, s.environment ? 0.35 : 0.85));
-      const gun = this.gun = new T.DirectionalLight(0xfff6ea, s.environment ? 1.6 : 1.1);
+      const gokSayi = secenek.gok == null ? 2 : secenek.gok;      // etkileşimli görünüm 2, render 7
+      s.add(new T.HemisphereLight(0xffffff, 0xcfc8bd, s.environment ? (gokSayi > 2 ? 0.10 : 0.22) : 0.85));
+      // gök ışıkları: önden, yanlardan, tepeden; her biri gölge düşürür
+      const YON = [[0.9, 0.9, 1], [-0.25, 1.5, 0.9], [0.15, 0.35, 1], [-1.1, 0.7, 0.75], [1.3, 1.3, 0.35], [-0.6, 2.2, 0.3], [0.5, 0.15, 1]];
+      this.gok = YON.slice(0, gokSayi).map(yon => {
+        const l = new T.DirectionalLight(0xf4f6ff, (gokSayi > 2 ? 1.25 : 0.7) / Math.max(1, gokSayi));
+        l.castShadow = true; l.shadow.mapSize.set(gokSayi > 2 ? 2048 : 1024, gokSayi > 2 ? 2048 : 1024);
+        l.shadow.bias = -0.0006; l.shadow.normalBias = 3; l.userData.yon = new T.Vector3(...yon).normalize();
+        s.add(l, l.target); return l;
+      });
+      r.shadowMap.autoUpdate = false;                       // gölge yalnız dolap değişince yenilenir
+      const gun = this.gun = new T.DirectionalLight(0xfff3e2, s.environment ? 1.35 : 1.1);
       gun.castShadow = true; gun.shadow.mapSize.set(2048, 2048);
       gun.shadow.bias = -0.0005; gun.shadow.normalBias = 2.5; gun.shadow.radius = 8;
       s.add(gun, gun.target);
       // stüdyo: görünmez zemin yalnız gölgeyi alır + dolabın altında yumuşak temas gölgesi
       this.zemin = new T.Mesh(new T.PlaneGeometry(12000, 12000), new T.ShadowMaterial({opacity: 0.07}));
-      this.zemin.rotation.x = -Math.PI / 2; this.zemin.receiveShadow = true;
+      this.zemin.rotation.x = -Math.PI / 2; this.zemin.receiveShadow = this.oda;   // stüdyoda yalnız temas gölgesi (çoklu ışıkta sert lekeler olmasın)
       const cg = document.createElement('canvas'); cg.width = cg.height = 128;
       const cx = cg.getContext('2d'), gr = cx.createRadialGradient(64, 64, 4, 64, 64, 64);
-      gr.addColorStop(0, 'rgba(0,0,0,0.55)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.22)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+      gr.addColorStop(0, 'rgba(0,0,0,0.62)'); gr.addColorStop(0.55, 'rgba(0,0,0,0.26)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       cx.fillStyle = gr; cx.fillRect(0, 0, 128, 128);
       this.temas = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({map: new T.CanvasTexture(cg), transparent: true, depthWrite: false}));
       this.temas.rotation.x = -Math.PI / 2; this.temas.renderOrder = -1;
@@ -165,14 +175,14 @@ window.KabinGercek = (() => {
 
     _odaKur() {
       const s = this.s;
-      this.zemin.material = new T.MeshStandardMaterial({map: parkeDoku(), roughness: 0.55, envMapIntensity: 0.6});
+      this.zemin.material = new T.MeshStandardMaterial({map: parkeDoku(), color: lin('#d6c9bb'), roughness: 0.42, envMapIntensity: 0.55});
       this.zemin.material.map.repeat.set(12, 12);
-      this.duvar = new T.Mesh(new T.PlaneGeometry(12000, 6000), new T.MeshStandardMaterial({color: lin('#ebe5dc'), roughness: 0.95}));
+      this.duvar = new T.Mesh(new T.PlaneGeometry(12000, 6000), new T.MeshStandardMaterial({color: lin('#d8d1c6'), roughness: 0.95, envMapIntensity: 0.3}));
       this.duvar.receiveShadow = true;
       this.supurge = new T.Mesh(new T.BoxGeometry(12000, 80, 14), new T.MeshStandardMaterial({color: lin('#f4f1ec'), roughness: 0.6}));
       this.supurge.receiveShadow = true; this.supurge.castShadow = true;
       s.add(this.duvar, this.supurge);
-      s.background = lin('#e9e3da');
+      s.background = lin('#d8d1c6');
     }
 
     _isabet(e) {
@@ -217,17 +227,17 @@ window.KabinGercek = (() => {
       let m;
       if (g.doku === 'ahsap') {
         const t = ahsapDoku(g.renk);
-        m = new T.MeshStandardMaterial({map: t, roughness: 0.62, bumpMap: t, bumpScale: 0.35, envMapIntensity: 0.8});
+        m = new T.MeshStandardMaterial({map: t, roughness: 0.6, bumpMap: t, bumpScale: 0.25, envMapIntensity: 0.45});
       } else if (g.doku === 'parlak') {
-        m = new T.MeshPhysicalMaterial({color: lin(g.renk), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 1.1});
+        m = new T.MeshPhysicalMaterial({color: lin(g.renk), roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.9});
       } else {
-        m = new T.MeshStandardMaterial({color: lin(g.renk), roughness: 0.58, envMapIntensity: 0.85});
+        m = new T.MeshStandardMaterial({color: lin(g.renk), roughness: 0.55, envMapIntensity: 0.45});
       }
       return (this._mats[anahtar] = m);
     }
 
     _kenar() {
-      return this._mats._kenar || (this._mats._kenar = new T.LineBasicMaterial({color: 0x2a2f36, transparent: true, opacity: 0.28}));
+      return this._mats._kenar || (this._mats._kenar = new T.LineBasicMaterial({color: 0x2a2f36, transparent: true, opacity: this.cevrimdisi ? 0.10 : 0.18}));
     }
     _metal() {
       return this._mats._metal || (this._mats._metal = new T.MeshStandardMaterial({color: lin('#c3c6cb'), metalness: 1, roughness: 0.26}));
@@ -344,6 +354,13 @@ window.KabinGercek = (() => {
       const sc = this.gun.shadow.camera, e = Math.max(W, H) * 0.9 + 600;
       Object.assign(sc, {left: -e, right: e, top: e, bottom: -e, near: 10, far: R * 6 + 4000});
       sc.updateProjectionMatrix();
+      for (const l of this.gok || []) {
+        l.position.copy(l.userData.yon).multiplyScalar(R * 2.4 + 1500).add(new T.Vector3(0, oy + H / 2, 0));
+        l.target.position.set(0, oy + H / 2, 0);
+        Object.assign(l.shadow.camera, {left: -e, right: e, top: e, bottom: -e, near: 10, far: R * 6 + 6000});
+        l.shadow.camera.updateProjectionMatrix();
+      }
+      this.r.shadowMap.needsUpdate = true;
 
       const yeni = !this.olcu || this.olcu[0] !== W || this.olcu[1] !== H || this.olcu[2] !== Dp;
       this.olcu = [W, H, Dp];
@@ -406,7 +423,7 @@ window.KabinGercek = (() => {
     const d = document.createElement('div');
     d.style.cssText = `position:fixed;left:-20000px;top:0;width:${w}px;height:${h}px;pointer-events:none`;
     document.body.appendChild(d);
-    const k = new KabinGercek(d, null, {ortam, cevrimdisi: true});
+    const k = new KabinGercek(d, null, {ortam, cevrimdisi: true, gok: 7});
     try {
       k.kartModu = ortam === 'studyo';
       k.r.setPixelRatio(1);
@@ -415,10 +432,11 @@ window.KabinGercek = (() => {
       if (ortam === 'oda') {                          // biraz daha geniş kadraj: ortam görünsün
         const [W, H, D] = k.olcu, R = Math.max(W, H);
         const hedef = new T.Vector3(0, k.oy + H * 0.5, 0);
-        const yon = new T.Vector3(0.34, 0.12, 1).normalize();
-        const uz = (R * 0.5 / Math.tan(T.MathUtils.degToRad(k.c.fov) / 2)) * 1.9 + D;
+        const yon = new T.Vector3(0.40, 0.09, 1).normalize();
+        const uz = (R * 0.5 / Math.tan(T.MathUtils.degToRad(k.c.fov) / 2)) * 1.5 + D;
         k.c.position.copy(hedef).add(yon.multiplyScalar(uz)); k.c.lookAt(hedef);
       }
+      k.r.shadowMap.needsUpdate = true;
       k.r.render(k.s, k.c);
       let kaynak = k.r.domElement;
       if (ortam === 'studyo') {                       // saydam fonu stüdyo degradesiyle birleştir
@@ -426,6 +444,14 @@ window.KabinGercek = (() => {
         const x = c.getContext('2d'), gr = x.createRadialGradient(w / 2, h * 0.38, 0, w / 2, h * 0.45, Math.max(w, h) * 0.75);
         gr.addColorStop(0, '#fbfaf8'); gr.addColorStop(0.55, '#efebe5'); gr.addColorStop(1, '#ddd7ce');
         x.fillStyle = gr; x.fillRect(0, 0, w, h); x.drawImage(kaynak, 0, 0, w, h);
+        kaynak = c;
+      }
+      if (ortam === 'oda') {                          // hafif vinyet: göz dolaba gitsin
+        const c = document.createElement('canvas'); c.width = w; c.height = h;
+        const x = c.getContext('2d'); x.drawImage(kaynak, 0, 0, w, h);
+        const gr = x.createRadialGradient(w / 2, h * 0.48, Math.min(w, h) * 0.35, w / 2, h * 0.5, Math.max(w, h) * 0.78);
+        gr.addColorStop(0, 'rgba(20,14,8,0)'); gr.addColorStop(1, 'rgba(20,14,8,0.30)');
+        x.fillStyle = gr; x.fillRect(0, 0, w, h);
         kaynak = c;
       }
       return kaynak.toDataURL('image/jpeg', 0.92);
