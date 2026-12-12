@@ -387,6 +387,13 @@ function olcuAlanlari(d) {
     <div><div class="etiket"><span>Derinlik (mm)</span><span class="font-normal text-slate-400">${sn.derinlik[0]}–${sn.derinlik[1]}</span></div>${adim('derinlik', d.derinlik, sn.derinlik[0], sn.derinlik[1], 10)}</div>`;
   if (IZIN.has('ayaktipi')) ic += `<div><div class="etiket">Alt kısım</div>${seg('ayaktipi', [['YOK', 'Düz'], ['AYAK', 'Ayaklı'], ['BAZA', 'Bazalı']], d.ayaktipi)}</div>`;
   if (IZIN.has('ayakyuksekligi')) ic += `<div data-ayak-alan class="${d.ayaktipi === 'YOK' ? 'hidden' : ''}"><div class="etiket">Ayak / baza yüksekliği (mm)</div>${adim('ayakyuksekligi', d.ayakyuksekligi, 0, 500, 10)}</div>`;
+  // üst / alt tablanın yanlarla birleşimi (iki köşe birlikte)
+  const bir = (ad, etiket, k1, k2, panel, dis) => {
+    if (!IZIN.has(k1) || !IZIN.has(k2) || !(k1 in d) || d['paneller.' + panel] === false) return;
+    ic += `<div><div class="etiket">${etiket}</div>${seg(ad, [['IC', 'Yanların arasında'], ['DIS', dis]], d[k1] === d[k2] ? d[k1] : '')}</div>`;
+  };
+  bir('ustbirlesim', 'Üst tabla', 'solust', 'sagust', 'ust', 'Yanların üstünde');
+  bir('altbirlesim', 'Alt tabla', 'solalt', 'sagalt', 'alt', 'Yanların altında');
   return ic;
 }
 function olcuDegeri(kok) {
@@ -394,6 +401,8 @@ function olcuDegeri(kok) {
   const ay = kok.querySelector('[data-ayak-alan]');
   if ('ayaktipi' in f) { alan.ayaktipi = f.ayaktipi; ay && ay.classList.toggle('hidden', f.ayaktipi === 'YOK'); }
   if ('ayakyuksekligi' in f && f.ayaktipi !== 'YOK') alan.ayakyuksekligi = f.ayakyuksekligi;
+  if (f.ustbirlesim) alan.solust = alan.sagust = f.ustbirlesim;
+  if (f.altbirlesim) alan.solalt = alan.sagalt = f.altbirlesim;
   return alan;
 }
 async function olcuSayfa() {
