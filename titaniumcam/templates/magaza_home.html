@@ -217,7 +217,7 @@
 {% if modeller %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
-<script src="/static/kabin_gercek.js?v=3"></script>
+<script src="/static/kabin_gercek.js?v=4"></script>
 <script>
 KabinGercek.kartlariDoldur('img[data-gorsel-i]', {{ modeller|map(attribute='gorsel')|list|tojson }}, {{ gorunum|tojson }});
 </script>

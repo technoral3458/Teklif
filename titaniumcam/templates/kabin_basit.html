@@ -10,7 +10,7 @@
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
 <script src="/static/kabin_cizim.js"></script>
-<script src="/static/kabin_gercek.js?v=3"></script>
+<script src="/static/kabin_gercek.js?v=4"></script>
 <style>
   :root { --dock: 92px; }
   html, body { height: 100%; overflow: hidden; overscroll-behavior: none; -webkit-tap-highlight-color: transparent; }
@@ -324,12 +324,12 @@ document.querySelectorAll('[data-gor]').forEach(b => b.addEventListener('click',
   S.gorunum = b.dataset.gor;
   document.querySelectorAll('[data-gor]').forEach(x => x.classList.toggle('sec', x === b));
   $('s2').classList.toggle('hidden', S.gorunum === '3b'); $('v3').classList.toggle('hidden', S.gorunum !== '3b');
-  if (S.gorunum === '3b' && !k3) k3 = new KabinGercek.KabinGercek($('v3'), (id, e, goz) => {
+  if (S.gorunum === '3b' && !k3) k3 = new KabinGercek.KabinGercek($('v3'), (id, e, goz) => {   // oda içinde, gölgeli çoklu ışık
     if (goz != null) { S.goz = gozNesne(goz); S.parca = null; }
     else if (id) { const p = S.v.parcalar2b.find(x => x.id === id); if (p && ['govde', 'arkalik'].includes(p.tur) && !kertilir(id)) return; S.parca = id; S.goz = null; }
     else { S.goz = null; S.parca = null; }
     ciz(); dock(); ipucu();
-  });
+  }, {ortam: 'oda', gok: masa() ? 7 : 4});
   ciz(); setTimeout(() => { if (k3 && S.gorunum === '3b') { k3.elle = false; k3.boyut(); k3.sigdir(); } }, 30);   // her açılışta önden
 }));
 $('ad').addEventListener('change', () => istek('/ad', {ad: $('ad').value}));
@@ -947,6 +947,8 @@ $('sepetBtn').addEventListener('click', () => {
   const v = await istek('/veri', null, 'GET');
   if (!v) return;
   uygula(v);
+  // açılış: gerçekçi 3B görünüm (WebGL yoksa çizimde kalır)
+  try { if (window.THREE && document.createElement('canvas').getContext('webgl')) document.querySelector('[data-gor="3b"]').click(); } catch (e) {}
   if (!(v.durum || {}).geri && v.parcalar2b.length <= 6) {      // yeni dolap: önce ölçü
     $('ipucu').textContent = 'Önce dolabın ölçüsünü verin';
     if (masa()) { $('pIpucu').textContent = 'Önce sağdaki ölçüleri girin, sonra dolapta bir bölmeye tıklayın.'; $('pOlcuAlan').classList.add('vurgu'); }

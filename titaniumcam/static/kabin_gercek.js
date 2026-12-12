@@ -114,7 +114,8 @@ window.KabinGercek = (() => {
       const YON = [[0.9, 0.9, 1], [-0.25, 1.5, 0.9], [0.15, 0.35, 1], [-1.1, 0.7, 0.75], [1.3, 1.3, 0.35], [-0.6, 2.2, 0.3], [0.5, 0.15, 1]];
       this.gok = YON.slice(0, gokSayi).map(yon => {
         const l = new T.DirectionalLight(0xf4f6ff, (gokSayi > 2 ? 1.25 : 0.7) / Math.max(1, gokSayi));
-        l.castShadow = true; l.shadow.mapSize.set(gokSayi > 2 ? 2048 : 1024, gokSayi > 2 ? 2048 : 1024);
+        const gb = secenek.golge || 512;                // düşük çözünürlük = geniş, yumuşak gölge (ortam kararması gibi)
+        l.castShadow = true; l.shadow.mapSize.set(gb, gb);
         l.shadow.bias = -0.0006; l.shadow.normalBias = 3; l.userData.yon = new T.Vector3(...yon).normalize();
         s.add(l, l.target); return l;
       });
@@ -177,12 +178,15 @@ window.KabinGercek = (() => {
       const s = this.s;
       this.zemin.material = new T.MeshStandardMaterial({map: parkeDoku(), color: lin('#d6c9bb'), roughness: 0.42, envMapIntensity: 0.55});
       this.zemin.material.map.repeat.set(12, 12);
-      this.duvar = new T.Mesh(new T.PlaneGeometry(12000, 6000), new T.MeshStandardMaterial({color: lin('#d8d1c6'), roughness: 0.95, envMapIntensity: 0.3}));
+      this.duvar = new T.Mesh(new T.PlaneGeometry(12000, 6000), new T.MeshStandardMaterial({color: lin('#cdc5b9'), roughness: 0.95, envMapIntensity: 0.3}));
       this.duvar.receiveShadow = true;
       this.supurge = new T.Mesh(new T.BoxGeometry(12000, 80, 14), new T.MeshStandardMaterial({color: lin('#f4f1ec'), roughness: 0.6}));
       this.supurge.receiveShadow = true; this.supurge.castShadow = true;
       s.add(this.duvar, this.supurge);
-      s.background = lin('#d8d1c6');
+      // duvarda yumuşak ışık havuzu (pencereden gelen ışık gibi): düz duvar yerine ton geçişi
+      this.havuz = new T.SpotLight(0xfff1dc, 0.28, 0, 0.62, 1, 0);
+      s.add(this.havuz, this.havuz.target);
+      s.background = lin('#cdc5b9');
     }
 
     _isabet(e) {
@@ -237,7 +241,7 @@ window.KabinGercek = (() => {
     }
 
     _kenar() {
-      return this._mats._kenar || (this._mats._kenar = new T.LineBasicMaterial({color: 0x2a2f36, transparent: true, opacity: this.cevrimdisi ? 0.10 : 0.18}));
+      return this._mats._kenar || (this._mats._kenar = new T.LineBasicMaterial({color: 0x2a2f36, transparent: true, opacity: this.cevrimdisi ? 0.10 : this.oda ? 0.09 : 0.18}));
     }
     _metal() {
       return this._mats._metal || (this._mats._metal = new T.MeshStandardMaterial({color: lin('#c3c6cb'), metalness: 1, roughness: 0.26}));
@@ -344,6 +348,8 @@ window.KabinGercek = (() => {
       if (this.oda) {
         this.duvar.position.set(0, 3000, -Dp / 2 - 1);
         this.supurge.position.set(0, 40, -Dp / 2 + 6);
+        this.havuz.position.set(-W * 0.9 - 900, oy + H + 1500, Dp / 2 + 2600);
+        this.havuz.target.position.set(-W * 0.25, oy + H * 0.62, -Dp / 2);
         this.temas.visible = !o.ust;
       }
       this.temas.scale.set(W * 1.35 + 200, Dp * 1.6 + 200, 1); this.temas.position.set(0, 0.5, 0);
