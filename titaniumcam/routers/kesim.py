@@ -243,7 +243,17 @@ async def y_kesim_kaydet(request: Request, oid: int):
 
 @router.get("/titaniumcam/kesim", response_class=HTMLResponse)
 async def y_ayar(request: Request, mesaj: str = ""):
-    return templates.TemplateResponse(request, "kesim_ayar.html", {"request": request, "ayar": kesim_ayar(), "mesaj": mesaj})
+    return templates.TemplateResponse(request, "kesim_ayar.html", {"request": request, "ayar": kesim_ayar(), "mesaj": mesaj,
+                                                                    "bantlar": EK.parca_bantlar()})
+
+
+@router.post("/titaniumcam/kesim/bant")
+async def y_bant_kaydet(request: Request):
+    """Ölçüye kesim sayfasındaki kenar bandı seçenekleri (ad + ₺/m). Hepsi boşsa TitaniumCam tanımlarındaki bantlar sunulur."""
+    from routers.kabin import _ayar_yaz
+    f = await request.form()
+    _ayar_yaz("parca_bant", [{"ad": ad, "fiyat": fiyat} for ad, fiyat in zip(f.getlist("bant_ad"), f.getlist("bant_fiyat")) if str(ad).strip()])
+    return RedirectResponse("/titaniumcam/kesim?mesaj=Bant seçenekleri kaydedildi", status_code=303)
 
 
 @router.post("/titaniumcam/kesim")

@@ -25,4 +25,19 @@
   <p class="text-xs text-slate-400">Desen yönü malzemeye göre başlar: Tanımlar'da dokusu "Ahşap desen" olan malzeme suyuna, diğerleri serbest. Müşteri kesim özetinde değiştirebilir.</p>
   <button class="bg-blue-600 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button>
 </form>
+
+<form method="post" action="/titaniumcam/kesim/bant" class="bg-white rounded-xl shadow p-5 max-w-2xl space-y-3 text-sm mt-5" id="bantlar">
+  <div class="font-semibold">Ölçüye kesim: kenar bandı seçenekleri</div>
+  <p class="text-slate-500">Müşterinin "Ölçüye kesim" sayfasında seçtiği bantlar. İlk sıradaki varsayılandır. Örnek: <i>PVC 0,40 mm</i>, <i>PVC 0,80 mm</i>, <i>PVC 2 mm</i>.
+    Hepsini boş bırakırsanız TitaniumCam tanımlarındaki bantlar gösterilir. Fiyat metre başınadır; girilmezse parça tutarı müşteriye gösterilmez. Silmek için adı boşaltın.</p>
+  <div class="space-y-2">
+    {% for b in bantlar + [{'ad': '', 'fiyat': 0}, {'ad': '', 'fiyat': 0}, {'ad': '', 'fiyat': 0}] %}
+    <div class="grid grid-cols-7 gap-2 items-center">
+      <input name="bant_ad" value="{{ b.ad }}" maxlength="30" placeholder="Bant adı (ör. PVC 0,80 mm)" class="col-span-5 border rounded-lg px-3 py-2">
+      <input name="bant_fiyat" value="{{ '%g'|format(b.fiyat) if b.fiyat else '' }}" inputmode="decimal" placeholder="₺/m" class="col-span-2 border rounded-lg px-3 py-2 text-right">
+    </div>
+    {% endfor %}
+  </div>
+  <button class="bg-blue-600 text-white rounded-lg px-6 py-2.5 font-semibold">Bantları kaydet</button>
+</form>
 {% endblock %}

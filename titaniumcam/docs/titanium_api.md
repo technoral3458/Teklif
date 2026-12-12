@@ -74,12 +74,14 @@ Onaylı ve alınmamış siparişler, eskiden yeniye. `unclaimed=0&station=CNC-1`
 ```json
 "extra_panels": [{"name": "Raf", "qty": 2, "length_mm": 1000.0, "width_mm": 500.0,
   "material": "MDF18", "material_name": "MDF Beyaz", "thickness_mm": 18.0,
-  "edge_band": {"ust": true, "alt": false, "sol": true, "sag": false}, "band_code": "PVC1", "hinges_per_piece": 0, "note": ""}]
+  "edge_band": {"ust": true, "alt": false, "sol": true, "sag": false}, "band_code": "PVC1", "hinges_per_piece": 0, "project": "Çocuk odası", "note": ""}]
 ```
 
   `length_mm` boy (damar yönü), `width_mm` en. Kenarlar: `ust` / `alt` kenarın uzunluğu en, `sol` / `sag` kenarın
   uzunluğu boydur. `band_code` yalnız bantlı kenar varsa doludur. `hinges_per_piece`: müşteri parçayı kapak olarak
   kullanacaksa parça başına istenen menteşe sayısı (0 = yok); yeri belirtilmez, firma müşteriyle netleştirir.
+  `project`: müşterinin "Ölçüye kesim" sayfasında verdiği proje adı (tek eklenen parçada boş). `band_code`, yöneticinin
+  web'de tanımladığı bir bant adı da olabilir (ör. `PVC 0,80 mm`); TitaniumCam tanımındaki kodla eşleşmeyebilir.
 
 - `cutting`: sipariş verilirken hesaplanan tahmini kesim özeti (hesaplanamadıysa `null`). Müşterinin seçtiği levha ve
   desen yönüyle: `sheets` (malzeme başına `sheet_count`, `sheet` ölçüsü, `grain`: `suyuna` | `sofrasina` | `serbest`,

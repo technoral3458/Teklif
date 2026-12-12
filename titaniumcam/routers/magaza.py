@@ -285,7 +285,7 @@ async def sepet(request: Request):
     malzemeler, bantlar = await EK.secenekler()
     return templates.TemplateResponse(request, "magaza_sepet.html",
                                       _ctx(request, cust, dolaplar=dolaplar, standlar=sepet_standlari(dolaplar),
-                                           ekstralar=EK.sepet_ekstralari(owner), malzemeler=malzemeler, bantlar=bantlar,
+                                           ekstralar=(ekl := EK.sepet_ekstralari(owner)), ek_projeler=EK.projeler(ekl), malzemeler=malzemeler, bantlar=bantlar,
                                            ekstra_hata=request.query_params.get("ekstra_hata", ""), EK_OLCU=EK.OLCU))
 
 

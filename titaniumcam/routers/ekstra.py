@@ -25,6 +25,23 @@ def _sayi(v):
     return float(str(v).replace(",", ".").strip())
 
 
+def parca_bantlar():
+    """Ölçüye kesimde sunulan kenar bantları (Yönetici → Levhalar ve kesim): [{"kod", "ad", "fiyat"}].
+    Boşsa TitaniumCam tanımlarındaki bantlar sunulur. Kod = ad (motor tanımından bağımsızdır)."""
+    from routers.kabin import _ayar
+    out = []
+    for b in _ayar("parca_bant", []) or []:
+        ad = " ".join(str((b or {}).get("ad") or "").split())[:30]
+        if not ad or any(x["kod"] == ad for x in out):
+            continue
+        try:
+            fiyat = max(0.0, float(str(b.get("fiyat") or 0).replace(",", ".")))
+        except ValueError:
+            fiyat = 0.0
+        out.append({"kod": ad, "ad": ad, "fiyat": fiyat})
+    return out[:12]
+
+
 def bant_metre(e):
     b = e["bant"] if isinstance(e["bant"], dict) else json.loads(e["bant_json"] or "{}")
     return ((e["en"] if b.get("ust") else 0) + (e["en"] if b.get("alt") else 0)
@@ -37,7 +54,8 @@ def fiyatla(e):
     T = tanim_tablosu()
     mf = float((T.get(("malzeme", e["malzeme"])) or {}).get("fiyat") or 0)
     bm = bant_metre(e)
-    bf = float((T.get(("bant", e["bant_kod"])) or {}).get("fiyat") or 0) if bm else 0
+    ozel = {b["kod"]: b["fiyat"] for b in parca_bantlar()}
+    bf = (ozel[e["bant_kod"]] if e["bant_kod"] in ozel else float((T.get(("bant", e["bant_kod"])) or {}).get("fiyat") or 0)) if bm else 0
     eksik = mf <= 0 or (bm > 0 and bf <= 0)
     birim = e["en"] * e["boy"] / 1e6 * mf + bm * bf
     return round(birim * e["adet"] * (1 + fiyat_ayar()["kar"] / 100.0), 2), eksik
@@ -56,6 +74,18 @@ def _hazirla(rows):
     return rows
 
 
+def projeler(ekstralar):
+    """Sepet / sipariş görünümü: [{"ad", "satirlar", "adet", "tutar"}] — proje adına göre; adsız (tek) parçalar ad='' ile sonda."""
+    out = {}
+    for e in ekstralar:
+        g = out.setdefault(e.get("proje") or "", {"ad": e.get("proje") or "", "satirlar": [], "adet": 0, "tutar": 0.0, "fiyatli": True})
+        g["satirlar"].append(e)
+        g["adet"] += int(e["adet"])
+        g["tutar"] += e["musteri_fiyat"] or 0
+        g["fiyatli"] = g["fiyatli"] and bool(e["musteri_fiyat"])
+    return sorted(out.values(), key=lambda g: g["ad"] == "")
+
+
 def sepet_ekstralari(sahip):
     return _hazirla(db.query("SELECT * FROM ekstra_parca WHERE musteri=? AND order_id=0 ORDER BY id", (sahip,))) if sahip else []
 
@@ -72,7 +102,7 @@ async def secenekler():
     except KI.ServisHatasi:
         return [], []
     return ([m for m in b["malzemeler"] if (m.get("kalinlik") or 18) >= 10],      # arkalık levhaları (ince) hariç
-            b["bantlar"])
+            parca_bantlar() or b["bantlar"])
 
 
 def ozet_metin(ekstralar):
@@ -80,7 +110,7 @@ def ozet_metin(ekstralar):
     if not ekstralar:
         return ""
     return "EK PARÇALAR (ölçülü levha):\n" + "\n".join(
-        f"- {e['adet']} × {e['ad']}: {e['boy']:g} × {e['en']:g} mm, {e['malzeme_ad'] or e['malzeme']}, bant: {e['bant_ad']}"
+        f"- {'[' + e['proje'] + '] ' if e.get('proje') else ''}{e['adet']} × {e['ad']}: {e['boy']:g} × {e['en']:g} mm, {e['malzeme_ad'] or e['malzeme']}, bant: {e['bant_ad']}"
         + (f" ({e['bant_kod']})" if bant_metre(e) and e["bant_kod"] else "") + (f" — {e['aciklama']}" if e["aciklama"] else "")
         for e in ekstralar)
 
@@ -89,7 +119,7 @@ def api_json(ekstralar):
     return [{"name": e["ad"], "qty": int(e["adet"]), "length_mm": float(e["boy"]), "width_mm": float(e["en"]),
              "material": e["malzeme"], "material_name": e["malzeme_ad"], "thickness_mm": e["kalinlik"],
              "edge_band": {k: bool(e["bant"].get(k)) for k, _ad in KENARLAR},
-             "band_code": e["bant_kod"] if bant_metre(e) else "", "hinges_per_piece": int(e.get("mentese") or 0), "note": e["aciklama"] or ""} for e in ekstralar]
+             "band_code": e["bant_kod"] if bant_metre(e) else "", "hinges_per_piece": int(e.get("mentese") or 0), "project": e.get("proje") or "", "note": e["aciklama"] or ""} for e in ekstralar]
 
 
 def satir_dogrula(f, malzemeler, bantlar):
@@ -119,15 +149,15 @@ def satir_dogrula(f, malzemeler, bantlar):
         bant_kod = f.get("bant_kod") if any(b["kod"] == f.get("bant_kod") for b in bantlar) else (bantlar[0]["kod"] if bantlar else "")
     return {"ad": " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", "malzeme": mal["kod"],
             "malzeme_ad": mal.get("ad") or mal["kod"], "kalinlik": float(mal.get("kalinlik") or 0), "en": en, "boy": boy,
-            "adet": adet, "bant": bant, "bant_json": json.dumps(bant), "bant_kod": bant_kod, "mentese": mentese,
+            "adet": adet, "bant": bant, "bant_json": json.dumps(bant), "bant_kod": bant_kod, "mentese": mentese, "proje": " ".join(str(f.get("proje") or "").split())[:80],
             "aciklama": " ".join(str(f.get("aciklama") or "").split())[:200]}, ""
 
 
 def _yaz(sahip, k):
-    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama, mentese) "
-               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama, mentese, proje) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (sahip, k["ad"], k["malzeme"], k["malzeme_ad"], k["kalinlik"], k["en"], k["boy"], k["adet"], k["bant_json"],
-                k["bant_kod"], k["aciklama"], k["mentese"]))
+                k["bant_kod"], k["aciklama"], k["mentese"], k.get("proje") or ""))
 
 
 def _sepet_adet(sahip):
@@ -177,7 +207,7 @@ def _renkli(malzemeler, bil):
 
 async def _parca_oku(request):
     """JSON gövdesi → (satırlar, malzemeler, hata). Her satır kendi malzemesini taşıyabilir (yoksa gövdedeki `malzeme`);
-    `proje` adı satırların notuna yazılır."""
+    `proje` adı her satıra yazılır (sepette ve siparişte parçalar proje altında toplanır)."""
     try:
         v = await request.json()
     except ValueError:
@@ -194,7 +224,7 @@ async def _parca_oku(request):
         if not isinstance(p, dict):
             return None, [], "Geçersiz istek"
         k, hata = satir_dogrula({**p, "malzeme": p.get("malzeme") or v.get("malzeme"), "bant_kod": p.get("bant_kod") or v.get("bant_kod"),
-                                 "aciklama": f"Proje: {proje}" if proje else ""}, malzemeler, bantlar)
+                                 "aciklama": "", "proje": proje}, malzemeler, bantlar)
         if hata:
             return None, [], f"{i}. satır: {hata}"
         satirlar.append(k)
@@ -268,12 +298,26 @@ async def parca_ekle(request: Request):
         sahip, yeni_token = _ensure_guest_token(request)
     if _sepet_adet(sahip) + len(satirlar) > EN_COK:
         return JSONResponse({"hata": f"Sepette en çok {EN_COK} ek parça satırı olabilir"}, status_code=400)
+    proje = satirlar[0]["proje"]
+    if not proje:                                            # adsız proje: sıradaki boş "Proje N"
+        var = {r["proje"] for r in db.query("SELECT DISTINCT proje FROM ekstra_parca WHERE musteri=? AND order_id=0", (sahip,))}
+        proje = next(f"Proje {n}" for n in range(1, 500) if f"Proje {n}" not in var)
     for k in satirlar:
-        _yaz(sahip, k)
+        _yaz(sahip, {**k, "proje": proje})
     resp = JSONResponse({"ok": True, "url": "/magaza/sepet#ekparca"})
     if yeni_token:
         resp.set_cookie(GUEST_COOKIE, yeni_token, httponly=True, samesite="lax", max_age=60 * 60 * 24 * 30)
     return resp
+
+
+@router.post("/magaza/ekstra/proje/sil")
+async def proje_sil(request: Request):
+    from routers.magaza import _owner
+    sahip, _g, _c = _owner(request)
+    ad = str((await request.form()).get("proje") or "")
+    if sahip and ad:
+        db.execute("DELETE FROM ekstra_parca WHERE musteri=? AND order_id=0 AND proje=?", (sahip, ad))
+    return RedirectResponse("/magaza/sepet#ekparca", status_code=303)
 
 
 @router.post("/magaza/ekstra/{eid}/sil")

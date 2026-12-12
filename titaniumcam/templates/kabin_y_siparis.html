@@ -44,7 +44,7 @@
   <table class="w-full text-sm mt-2">
     <thead class="bg-slate-50 text-slate-500"><tr><th class="text-left p-2 pl-4">Parça</th><th class="text-right p-2">Boy × En (mm)</th><th class="text-left p-2">Malzeme</th><th class="text-left p-2">Bantlı kenarlar</th><th class="text-right p-2">Adet</th><th class="text-right p-2">Tutar</th><th></th></tr></thead>
     <tbody>{% for e in ekstralar %}
-      <tr class="border-t"><td class="p-2 pl-4">{{ e.ad }}{% if e.aciklama %}<div class="text-xs text-slate-400">{{ e.aciklama }}</div>{% endif %}</td>
+      <tr class="border-t"><td class="p-2 pl-4">{% if e.proje %}<span class="text-xs bg-emerald-50 text-emerald-800 rounded px-1.5 py-0.5 mr-1">{{ e.proje }}</span>{% endif %}{{ e.ad }}{% if e.aciklama %}<div class="text-xs text-slate-400">{{ e.aciklama }}</div>{% endif %}</td>
         <td class="p-2 text-right whitespace-nowrap">{{ "%g"|format(e.boy) }} × {{ "%g"|format(e.en) }}</td>
         <td class="p-2">{{ e.malzeme_ad }} <span class="text-slate-400">{{ e.malzeme }}</span></td>
         <td class="p-2">{{ e.bant_ad }}{% if e.bant_ad != 'bantsız' and e.bant_kod %} <span class="text-slate-400">{{ e.bant_kod }}</span>{% endif %}</td>

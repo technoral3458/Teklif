@@ -69,6 +69,11 @@
           <button type="button" data-hazir="{{ kod }}" class="hazir px-3 py-1.5 rounded-full border text-sm font-semibold bg-white">{{ ad }}</button>
           {% endfor %}
         </div>
+        {% if bantlar|length > 1 %}
+        <div class="flex flex-wrap gap-1.5 mt-2" id="bantTurleri" role="group" aria-label="Bant türü">
+          {% for b in bantlar %}<button type="button" data-bantkod="{{ b.kod }}" class="bantkod px-2.5 py-1 rounded-lg border text-xs font-semibold bg-white">{{ b.ad }}</button>{% endfor %}
+        </div>
+        {% endif %}
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2 mt-3 text-sm">
           <div class="flex items-center gap-2"><span class="font-semibold text-slate-700">Menteşe</span>
             <div class="flex items-center border rounded-full bg-white overflow-hidden">
@@ -76,9 +81,6 @@
               <span id="menSayi" class="w-6 text-center font-bold" aria-live="polite">0</span>
               <button type="button" id="menCok" class="w-8 h-8 text-lg leading-none text-slate-600 hover:bg-slate-100" aria-label="Menteşe artır">+</button>
             </div></div>
-          {% if bantlar|length > 1 %}
-          <select id="bantKod" aria-label="Bant türü" class="border rounded-full px-3 py-1.5 bg-white text-sm">{% for b in bantlar %}<option value="{{ b.kod }}">{{ b.ad }}</option>{% endfor %}</select>
-          {% else %}<input type="hidden" id="bantKod" value="{{ bantlar[0].kod if bantlar else '' }}">{% endif %}
         </div>
       </div>
     </div>
@@ -119,7 +121,8 @@
   const OLCU = {{ EK_OLCU|list|tojson }}, EN_COK = {{ PARCA_SATIR }}, MEN_COK = {{ MENTESE_EN_COK }}, ANAHTAR = 'parcaProje';
   const KENAR = [['ust', 'Üst'], ['alt', 'Alt'], ['sol', 'Sol'], ['sag', 'Sağ']];
   const MAL = {}; $$('.renk').forEach(b => MAL[b.dataset.kod] = {kod: b.dataset.kod, ad: b.dataset.ad, renk: b.dataset.renk, doku: b.dataset.doku});
-  const S = {mal: null, bant: {}, mentese: 0, satirlar: [], duzen: -1};
+  const BANTLAR = {{ bantlar|map(attribute='kod')|list|tojson }};
+  const S = {mal: null, bant: {}, bantKod: BANTLAR[0] || '', mentese: 0, satirlar: [], duzen: -1};
   const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const sayi = v => parseFloat(String(v).replace(',', '.'));
   const tr = (n, k = 2) => Number(n).toLocaleString('tr-TR', {maximumFractionDigits: k});
@@ -127,7 +130,7 @@
 
   function hata(m) { const h = $('#hata'); h.textContent = m || ''; h.classList.toggle('hidden', !m); }
   function sakla() {
-    try { localStorage.setItem(ANAHTAR, JSON.stringify({satirlar: S.satirlar, mal: S.mal && S.mal.kod, bant: S.bant, proje: $('#proje').value})); } catch (e) { /* özel pencere */ }
+    try { localStorage.setItem(ANAHTAR, JSON.stringify({satirlar: S.satirlar, mal: S.mal && S.mal.kod, bant: S.bant, bantKod: S.bantKod, proje: $('#proje').value})); } catch (e) { /* özel pencere */ }
   }
 
   // malzeme
@@ -160,11 +163,13 @@
     const secili = KENAR.filter(([a]) => S.bant[a]).map(x => x[0]).join(',');
     $$('.hazir').forEach(x => { const s = x.dataset.hazir === secili; x.classList.toggle('bg-emerald-600', s); x.classList.toggle('text-white', s); x.classList.toggle('border-emerald-600', s); x.classList.toggle('bg-white', !s); });
     $('#bantYazi').textContent = secili ? '· ' + KENAR.filter(([a]) => S.bant[a]).map(x => x[1]).join(', ') : '· yok';
+    $$('.bantkod').forEach(x => { const s = x.dataset.bantkod === S.bantKod; x.classList.toggle('bg-slate-900', s); x.classList.toggle('text-white', s); x.classList.toggle('border-slate-900', s); x.classList.toggle('bg-white', !s); x.setAttribute('aria-pressed', s); });
     $('#menSayi').textContent = S.mentese;
     for (const id of ['#ekle', '#ekleTel']) $(id).textContent = S.duzen >= 0 ? '✓ Güncelle' : (id === '#ekle' ? '＋ Ekle' : '＋ Listeye ekle');
   }
   $$('.kenar').forEach(x => x.addEventListener('click', () => { S.bant[x.dataset.kenar] = !S.bant[x.dataset.kenar]; formCiz(); sakla(); }));
   $$('.hazir').forEach(x => x.addEventListener('click', () => { S.bant = {}; x.dataset.hazir.split(',').filter(Boolean).forEach(a => S.bant[a] = true); formCiz(); sakla(); }));
+  $$('.bantkod').forEach(x => x.addEventListener('click', () => { S.bantKod = x.dataset.bantkod; formCiz(); sakla(); }));
   $('#menAz').addEventListener('click', () => { S.mentese = Math.max(0, S.mentese - 1); formCiz(); });
   $('#menCok').addEventListener('click', () => { S.mentese = Math.min(MEN_COK, S.mentese + 1); formCiz(); });
   // "800x400x2" → boy, en, adet
@@ -184,7 +189,7 @@
     if (!gecerli(b)) { hata(`Boy ${OLCU[0]}–${OLCU[1]} mm arasında olmalı`); $('#gBoy').focus(); return; }
     if (!gecerli(e)) { hata(`En ${OLCU[0]}–${OLCU[1]} mm arasında olmalı`); $('#gEn').focus(); return; }
     if (!(adet >= 1 && adet <= 999)) { hata('Adet 1–999 olmalı'); $('#gAdet').focus(); return; }
-    const r = {boy: $('#gBoy').value.trim().replace(',', '.'), en: $('#gEn').value.trim().replace(',', '.'), adet, bant: {...S.bant}, mentese: S.mentese, malzeme: S.mal.kod};
+    const r = {boy: $('#gBoy').value.trim().replace(',', '.'), en: $('#gEn').value.trim().replace(',', '.'), adet, bant: {...S.bant}, bant_kod: S.bantKod, mentese: S.mentese, malzeme: S.mal.kod};
     if (S.duzen >= 0) { S.satirlar[S.duzen] = r; S.duzen = -1; }
     else {
       if (S.satirlar.length >= EN_COK) return hata('Bir projede en çok ' + EN_COK + ' satır olabilir');
@@ -212,7 +217,8 @@
     $('#satirSayi').textContent = S.satirlar.length;
     $('#temizle').classList.toggle('hidden', !S.satirlar.length);
     $('#satirlar').innerHTML = S.satirlar.map((r, i) => {
-      const k = KENAR.filter(([a]) => r.bant[a]).map(x => x[1]).join(', ') || 'bantsız', m = MAL[r.malzeme];
+      const kn = KENAR.filter(([a]) => r.bant[a]).map(x => x[1]).join(', '), m = MAL[r.malzeme];
+      const k = kn ? kn + (BANTLAR.length > 1 && r.bant_kod ? ` (${esc(r.bant_kod)})` : '') : 'bantsız';
       return `<div class="px-2.5 sm:px-3 py-2.5 flex items-center gap-2 sm:gap-2.5 ${i === S.duzen ? 'bg-amber-50' : ''}" data-i="${i}">
         ${mini(r)}
         <button type="button" data-duzenle class="min-w-0 flex-1 text-left" aria-label="${i + 1}. parçayı düzenle">
@@ -237,7 +243,7 @@
       S.satirlar.splice(i + 1, 0, {...r, bant: {...r.bant}}); if (S.duzen > i) S.duzen++; return degisti();
     }
     if (e.target.closest('[data-duzenle]')) {          // satırı forma geri al
-      S.duzen = i; S.bant = {...r.bant}; S.mentese = r.mentese || 0;
+      S.duzen = i; S.bant = {...r.bant}; S.mentese = r.mentese || 0; if (BANTLAR.includes(r.bant_kod)) S.bantKod = r.bant_kod;
       $('#gBoy').value = r.boy; $('#gEn').value = r.en; $('#gAdet').value = r.adet;
       malSec(r.malzeme); ciz(); $('#giris').scrollIntoView({block: 'center', behavior: 'smooth'}); $('#gBoy').focus();
     }
@@ -245,8 +251,8 @@
   $('#temizle').addEventListener('click', () => { if (confirm('Listedeki bütün parçalar silinsin mi?')) { S.satirlar = []; S.duzen = -1; degisti(); formCiz(); } });
 
   // canlı özet
-  const govde = () => ({proje: $('#proje').value, bant_kod: $('#bantKod').value,
-                        parcalar: S.satirlar.map(r => ({boy: r.boy, en: r.en, adet: r.adet, bant: r.bant, mentese: r.mentese, malzeme: r.malzeme}))});
+  const govde = () => ({proje: $('#proje').value, bant_kod: S.bantKod,
+                        parcalar: S.satirlar.map(r => ({boy: r.boy, en: r.en, adet: r.adet, bant: r.bant, bant_kod: BANTLAR.includes(r.bant_kod) ? r.bant_kod : S.bantKod, mentese: r.mentese, malzeme: r.malzeme}))});
   async function gonder(yol) {
     const r = await fetch(yol, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(govde())});
     const d = await r.json().catch(() => ({hata: 'Sunucu yanıt vermedi'}));
@@ -287,8 +293,8 @@
   try { kayit = JSON.parse(localStorage.getItem(ANAHTAR) || 'null'); } catch (e) { /* bozuk kayıt */ }
   if (kayit && Array.isArray(kayit.satirlar)) {
     S.satirlar = kayit.satirlar.filter(r => r && MAL[r.malzeme] && gecerli(sayi(r.boy)) && gecerli(sayi(r.en))).slice(0, EN_COK)
-      .map(r => ({boy: String(r.boy), en: String(r.en), adet: Math.min(999, Math.max(1, parseInt(r.adet, 10) || 1)), bant: r.bant || {}, mentese: Math.min(MEN_COK, Math.max(0, parseInt(r.mentese, 10) || 0)), malzeme: r.malzeme}));
-    S.bant = kayit.bant || {}; $('#proje').value = kayit.proje || '';
+      .map(r => ({boy: String(r.boy), en: String(r.en), adet: Math.min(999, Math.max(1, parseInt(r.adet, 10) || 1)), bant: r.bant || {}, bant_kod: r.bant_kod || '', mentese: Math.min(MEN_COK, Math.max(0, parseInt(r.mentese, 10) || 0)), malzeme: r.malzeme}));
+    S.bant = kayit.bant || {}; if (BANTLAR.includes(kayit.bantKod)) S.bantKod = kayit.bantKod; $('#proje').value = kayit.proje || '';
   }
   malSec(kayit && MAL[kayit.mal] ? kayit.mal : $('.renk').dataset.kod);
   degisti(); formCiz();

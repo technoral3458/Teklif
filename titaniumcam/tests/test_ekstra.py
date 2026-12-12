@@ -105,7 +105,7 @@ def test_ek_parca_akisi(o):
     j = _siparis_json(od)
     assert j["lines"] == [] and j["extra_panels"] == [{
         "name": "Raf", "qty": 2, "length_mm": 1000.0, "width_mm": 500.0, "material": "MDF18", "material_name": "MDF Beyaz",
-        "thickness_mm": 18.0, "edge_band": {"ust": True, "alt": False, "sol": True, "sag": False}, "band_code": "PVC1", "hinges_per_piece": 0,
+        "thickness_mm": 18.0, "edge_band": {"ust": True, "alt": False, "sol": True, "sag": False}, "band_code": "PVC1", "hinges_per_piece": 0, "project": "",
         "note": "ön kenar bantlı"}]
     a = o["admin"]
     s = a.get(f"/titaniumcam/kabin/siparis/{oid}").text
@@ -162,14 +162,46 @@ def test_olcuye_kesim_sayfasi(o):
     yeni = db.query("SELECT * FROM ekstra_parca WHERE order_id=0 ORDER BY id DESC LIMIT 2")
     assert len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0")) == once + 2
     assert yeni[0]["ad"] == "Ek parça" and yeni[0]["boy"] == 600.5 and yeni[0]["bant_kod"] == "" and yeni[0]["mentese"] == 2
-    assert yeni[0]["aciklama"] == yeni[1]["aciklama"] == "Proje: Çocuk odası"
+    assert yeni[0]["proje"] == yeni[1]["proje"] == "Çocuk odası" and yeni[0]["aciklama"] == ""
     from routers import ekstra as EK
     sepet = EK.sepet_ekstralari(yeni[0]["musteri"])
-    assert "bantsız · 2 menteşe" in EK.ozet_metin(sepet) and EK.api_json(sepet)[-1]["hinges_per_piece"] == 2
+    assert "[Çocuk odası] 1 × Ek parça" in EK.ozet_metin(sepet) and "bantsız · 2 menteşe" in EK.ozet_metin(sepet)
+    assert EK.api_json(sepet)[-1]["hinges_per_piece"] == 2 and EK.api_json(sepet)[-1]["project"] == "Çocuk odası"
     assert json.loads(yeni[1]["bant_json"]) == {"ust": True, "alt": False, "sol": True, "sag": False}
     assert yeni[1]["musteri"].startswith("guest:")
+    # sepette parçalar proje adı altında toplanır; adsız proje sıradaki "Proje N" adını alır
+    c.post("/magaza/parca/ekle", json={**govde, "proje": ""})
+    c.post("/magaza/parca/ekle", json={**govde, "proje": "  "})
     s = c.get("/magaza/sepet").text
-    assert "Proje: Çocuk odası" in s and "2 menteşe" in s
+    assert "Çocuk odası" in s and "3 parça · 2 satır" in s and "Ayrıntıları göster" in s and "2 menteşe" in s
+    assert "Proje 1" in s and "Proje 2" in s and "753 ₺" in s
+    r = c.post("/magaza/ekstra/proje/sil", data={"proje": "Proje 2"}, follow_redirects=False)
+    assert r.status_code == 303 and len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0")) == once + 4
+    # başkasının projesi silinemez
+    o["TC"](o["app"]).post("/magaza/ekstra/proje/sil", data={"proje": "Proje 1"})
+    assert len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0")) == once + 4
+
+
+def test_olcuye_kesim_bantlari(o):
+    """Yönetici ölçüye kesim için kendi bant seçeneklerini tanımlar (ör. 0,80 mm); fiyat oradan alınır."""
+    from routers import ekstra as EK
+    a, c = o["admin"], o["TC"](o["app"])
+    assert EK.parca_bantlar() == [] and "PVC 1 mm" in c.get("/magaza/parca").text
+    assert "kenar bandı seçenekleri" in a.get("/titaniumcam/kesim").text
+    a.post("/titaniumcam/kesim/bant", data={"bant_ad": ["PVC 0,40 mm", " PVC 0,80 mm ", "", "PVC 0,40 mm"], "bant_fiyat": ["5", "8,5", "3", "9"]},
+           follow_redirects=False)
+    assert EK.parca_bantlar() == [{"kod": "PVC 0,40 mm", "ad": "PVC 0,40 mm", "fiyat": 5.0}, {"kod": "PVC 0,80 mm", "ad": "PVC 0,80 mm", "fiyat": 8.5}]
+    s = c.get("/magaza/parca").text
+    assert 'data-bantkod="PVC 0,80 mm"' in s and "PVC 1 mm" not in s
+    p = {"malzeme": "MDF18", "boy": "1000", "en": "500", "adet": 1, "bant": {"sol": True}}
+    # 0,5 m² × 400 + 1 m × bant fiyatı, kâr %50
+    assert c.post("/magaza/parca/hesap", json={"parcalar": [{**p, "bant_kod": "PVC 0,80 mm"}]}).json()["tutar"] == 312.75
+    assert c.post("/magaza/parca/hesap", json={"parcalar": [p]}).json()["tutar"] == 307.5          # seçilmezse ilk bant
+    c.post("/magaza/parca/ekle", json={"proje": "Bant", "parcalar": [{**p, "bant_kod": "PVC 0,80 mm"}, {**p, "bant_kod": "YOK"}]})
+    assert [r["bant_kod"] for r in o["db"].query("SELECT bant_kod FROM ekstra_parca WHERE proje='Bant' ORDER BY id")] == ["PVC 0,80 mm", "PVC 0,40 mm"]
+    assert "(PVC 0,80 mm)" in c.get("/magaza/sepet").text
+    a.post("/titaniumcam/kesim/bant", data={"bant_ad": ["", ""], "bant_fiyat": ["", ""]}, follow_redirects=False)
+    assert EK.parca_bantlar() == [] and "PVC 1 mm" in c.get("/magaza/parca").text
 
 
 def test_cekmece_ayari(o):
