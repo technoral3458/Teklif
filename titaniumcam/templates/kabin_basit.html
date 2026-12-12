@@ -104,7 +104,10 @@
       <button id="icGoster" class="yuzer bg-white rounded-full h-9 px-3 whitespace-nowrap text-[12px] font-semibold text-slate-700">Kapakları gizle</button>
     </div>
   </div>
-  <div id="hataBant" class="hidden absolute bottom-3 left-3 right-3 z-10 bg-red-600 text-white rounded-2xl px-4 py-3 text-sm font-medium yuzer"></div>
+  <div id="hataBant" class="hidden absolute bottom-3 left-3 right-3 z-10 bg-red-600 text-white rounded-2xl px-4 py-2.5 text-sm font-medium yuzer flex items-center gap-3">
+    <span id="hataYazi" class="flex-1 min-w-0"></span>
+    <button type="button" id="hataDuzelt" class="hidden flex-none bg-white text-red-700 font-bold rounded-xl px-3 py-2 text-[13px] disabled:opacity-60">Otomatik düzelt</button>
+  </div>
 </main>
 
 <!-- Alt düğme şeridi -->
@@ -224,7 +227,8 @@ function uygula(v) {
   $('pFiyat').textContent = f ? tl(f) : '—';
   panelOlcuGuncelle(); panelRenkCiz();
   const h = v.doktor.find(b => b.seviye === 'hata');
-  $('hataBant').textContent = h ? '⚠ ' + h.mesaj : ''; $('hataBant').classList.toggle('hidden', !h);
+  $('hataYazi').textContent = h ? '⚠ ' + h.mesaj : ''; $('hataBant').classList.toggle('hidden', !h);
+  $('hataDuzelt').classList.toggle('hidden', !(h && duzeltAdaylari(v).length));
   ciz(); dock(); ipucu();
 }
 function gozNesne(i) { const z = S.v.gozler[i]; return {i, x: (z.x1 + z.x2) / 2, y: (z.y1 + z.y2) / 2, z}; }
@@ -696,22 +700,28 @@ async function cekmeceSayfa(p) {
   const n0 = p ? (p.grup ? S.v.parcalar2b.filter(x => x.grup === p.grup).length : 1) : 3;
   const sab = (BILGI.eleman_sablonlari.cekmece || [])[0];
   const icVar = CEKMECE.ic_acik, ic0 = !!(p && p.ic);
-  // ray: bu dolaba sığan ilk (müşteriye açık) ray otomatik; iç çekmecede kasa daha kısa olduğundan ayrıca sorulur
+  // ray: bu dolabın derinliğine sığan (müşteriye açık) raylar listelenir, müşteri seçer; iç çekmecede kasa daha kısa
+  // olduğundan liste ayrıca sorulur
   const raylar = {};
   const rayBul = async ic => {
     if (!(ic in raylar)) {
       const r = await istek('/islem', {islem: {tip: 'ray_kontrol', sablon: sab, secenek: ic ? {ic: true} : {}}, onizle: true});
-      raylar[ic] = (r && BILGI.raylar.find(x => r.sonuc.raylar[x.kod])) || null;
+      raylar[ic] = r ? BILGI.raylar.filter(x => r.sonuc.raylar[x.kod]) : [];
     }
     return raylar[ic];
   };
-  let ray = await rayBul(ic0);
-  if (!ray) { tost('Bu derinliğe uygun çekmece rayı yok', true); return; }
+  let uyan = await rayBul(ic0);
+  if (!uyan.length) { tost('Bu derinliğe uygun çekmece rayı yok', true); return; }
+  let ray = uyan.find(x => p && x.kod === p.raytipi) || uyan[0];
+  const rayCiz = () => uyan.length > 1
+    ? `<div class="etiket">Ray <span class="font-normal text-slate-400">bu derinliğe uyanlar</span></div>
+       <div class="space-y-2" data-raylar>${uyan.map(x => `<button type="button" data-ray="${K.esc(x.kod)}" class="w-full text-left rounded-xl border-2 px-4 py-3 text-sm font-semibold ${x.kod === ray.kod ? 'border-emerald-600 bg-emerald-50 text-emerald-900' : 'border-slate-200 text-slate-700'}">${K.esc(x.ad)}</button>`).join('')}</div>`
+    : `<div class="text-sm text-slate-500">Ray: <b>${K.esc(ray.ad)}</b> (bu derinliğe uyan tek ray)</div>`;
   sayfaAc(p ? 'Çekmeceleri düzenle' : 'Çekmece ekle', `<div><div class="etiket">Kaç çekmece?</div>${adim('n', n0, 1, 6)}</div>
     ${icVar ? `<div><div class="etiket">Çekmece yeri</div>${seg('icyer', [['dis', 'Önde (görünür)'], ['ic', 'İçeride (kapak arkasında)']], ic0 ? 'ic' : 'dis')}
       <div class="text-xs text-slate-500 mt-1" id="icNot">${ic0 ? 'İç çekmecenin önüne sonradan kapak ekleyebilirsiniz.' : ''}</div></div>` : ''}
     ${(k => kulpSecici(false, k.yon, k.yer))(mevcutKulp(p, false) || {yon: 'YATAY', yer: 'ortaust'})}
-    <div class="text-sm text-slate-500">Ray: <b id="rayAd">${K.esc(ray.ad)}</b> (derinliğe göre otomatik)</div>
+    <div id="rayAlan">${rayCiz()}</div>
     <div id="onBilgi" class="text-sm text-slate-500 min-h-[20px]"></div>`, birincil(p ? 'Kaydet' : 'Çekmece ekle'));
   const icMi = () => icVar && deger().icyer === 'ic';
   const topla = () => {
@@ -722,11 +732,11 @@ async function cekmeceSayfa(p) {
   let z = null;
   const onizle = () => { clearTimeout(z); z = setTimeout(async () => {
     if (icVar) {                                             // yer değişince raya yeniden bakılır
-      const yeniRay = await rayBul(icMi());
+      const yeni = await rayBul(icMi());
       if (!$('onBilgi')) return;
       if ($('icNot')) $('icNot').textContent = icMi() ? 'İç çekmecenin önüne sonradan kapak ekleyebilirsiniz.' : '';
-      if (!yeniRay) { $('uygula').disabled = true; $('onBilgi').textContent = 'Bu derinlikte iç çekmeceye uygun ray yok.'; return; }
-      ray = yeniRay; $('rayAd').textContent = ray.ad;
+      if (!yeni.length) { $('uygula').disabled = true; $('rayAlan').innerHTML = ''; $('onBilgi').textContent = 'Bu derinlikte iç çekmeceye uygun ray yok.'; return; }
+      if (yeni !== uyan) { uyan = yeni; ray = uyan.find(x => x.kod === ray.kod) || uyan[0]; $('rayAlan').innerHTML = rayCiz(); }
     }
     const v = await istek('/islem', {islem: topla(), onizle: true});
     if (!$('onBilgi')) return;
@@ -735,6 +745,10 @@ async function cekmeceSayfa(p) {
     const yeni = new Set(v.sonuc.yeni || []), ps = v.parcalar2b.filter(x => yeni.has(x.id));
     $('onBilgi').innerHTML = ps.length ? `Çekmece önü: <b>${sayi(ps[0].kutu.y2 - ps[0].kutu.y1)} × ${sayi(ps[0].kutu.x2 - ps[0].kutu.x1)} mm</b>` : '';
   }, 250); };
+  $('rayAlan').onclick = e => {
+    const b = e.target.closest('[data-ray]'); if (!b) return;
+    ray = uyan.find(x => x.kod === b.dataset.ray) || ray; $('rayAlan').innerHTML = rayCiz(); onizle();
+  };
   $('sayfaIc').onchange = onizle; $('sayfaIc').oninput = onizle; onizle();
   $('uygula').onclick = async () => { const v = await islem(onEki(topla())); if (v) { tost(p ? 'Çekmeceler güncellendi' : 'Çekmece eklendi'); S.goz = null; S.parca = null; dock(); ipucu(); sayfaKapat(); } };
 }
@@ -782,6 +796,42 @@ async function konumSayfa(p) {
   $('uygula').onclick = () => sayfaKapat('tamam');
   $('vazgec').onclick = () => sayfaKapat('iptal');
 }
+
+// ── otomatik düzelt: delik çakışmasında raf / yatay bölme birkaç cm kaydırılarak uygun yer aranır ──
+const CAKISMA = b => b.seviye === 'hata' && /çakış|cakis/i.test(b.mesaj + ' ' + (b.kod || ''));
+// hata büyüklüğü: mesajdaki "×9" çakışma adedi (yoksa 1) — tek mesajda birden çok raf olabilir, biri düzelince sayı azalır
+const hataSayi = v => v.doktor.filter(b => b.seviye === 'hata').reduce((t, b) => t + (+((b.mesaj.match(/×\s*(\d+)/) || [])[1]) || 1), 0);
+function duzeltAdaylari(v) {
+  const hatalar = v.doktor.filter(CAKISMA); if (!hatalar.length) return [];
+  const idler = new Set(); hatalar.forEach(b => (b.parcalar || []).forEach(x => { idler.add(x); if (x.split('.')[1]) idler.add(x.split('.')[1]); }));
+  const kayar = v.parcalar2b.filter(p => (p.tur === 'raf' || p.tur === 'yataybolme') && komsular(v, p));
+  const adi = kayar.filter(p => idler.has(p.id));            // hata hangi parçayı gösteriyorsa önce o; göstermiyorsa bütün raflar
+  return (adi.length ? adi : kayar).slice(0, 8);
+}
+$('hataDuzelt').addEventListener('click', async () => {
+  const b = $('hataDuzelt'); b.disabled = true; b.textContent = 'Aranıyor…';
+  let v = S.v, oynadi = 0;
+  dis: for (let tur = 0; tur < 4 && v.doktor.some(CAKISMA); tur++) {
+    let ilerledi = false;
+    for (const aday of duzeltAdaylari(v)) {
+      const n = komsular(v, aday); if (!n) continue;
+      const [nokta, olcu] = n.a != null ? [n.na, n.a] : [n.nb, n.b];
+      for (const d of [10, -10, 20, -20, 30, -30, 40, -40, 50, -50]) {
+        if (olcu + d < 60) continue;
+        const isl = {tip: 'goz_olcu', nokta, yon: 'y', deger: Math.round(olcu + d)};
+        const o = await istek('/islem', {islem: isl, onizle: true});
+        if (!o) break dis;                                   // sunucu hatası (ör. hız sınırı): bırak
+        if (o.sonuc && o.sonuc.mesaj) continue;              // yer yetmedi
+        if (hataSayi(o) < hataSayi(v)) { v = await islem(isl); if (!v) break dis; oynadi++; ilerledi = true; break; }
+      }
+      if (!v.doktor.some(CAKISMA)) break;
+    }
+    if (!ilerledi) break;
+  }
+  b.disabled = false; b.textContent = 'Otomatik düzelt';
+  if (!S.v.hata_var) tost(oynadi + ' raf uygun yere kaydırıldı');
+  else tost(oynadi ? 'Bir kısmı düzeldi; kalan için rafı elle kaydırın' : 'Uygun yer bulunamadı; rafa dokunup yüksekliğini değiştirin', true);
+});
 
 // ── sepet ──────────────────────────────────────────────────────────────
 $('sepetBtn').addEventListener('click', () => {
