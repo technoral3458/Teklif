@@ -9,3 +9,37 @@
   max-height:90vh; overflow-y:auto;
 }
 @media print{ .print\:hidden{ display:none !important; } }
+
+/* ── Yönetim arayüzü: bütün yönetici sayfalarında ortak görünüm (base.html, body.yonetim) ── */
+.yonetim main h1 { font-size: 1.5rem; line-height: 2rem; font-weight: 700; letter-spacing: -.01em; color: #0f172a; }
+.yonetim main h2 { color: #0f172a; }
+.yonetim main input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=hidden]):not([type=file]):not([type=range]),
+.yonetim main select, .yonetim main textarea {
+  border: 1px solid #cbd5e1; border-radius: .6rem; background: #fff; color: #0f172a;
+  transition: border-color .12s, box-shadow .12s; }
+.yonetim main input:not([type=checkbox]):not([type=radio]):not([type=color]):not([type=hidden]):not([type=file]):not([type=range]):focus,
+.yonetim main select:focus, .yonetim main textarea:focus { outline: none; border-color: #059669; box-shadow: 0 0 0 3px rgba(5,150,105,.18); }
+.yonetim main input::placeholder, .yonetim main textarea::placeholder { color: #94a3b8; }
+.yonetim main input[type=checkbox], .yonetim main input[type=radio] { accent-color: #059669; width: 1rem; height: 1rem; }
+.yonetim main label { color: #334155; }
+/* kartlar: gölge yerine ince çerçeve */
+.yonetim main .shadow { box-shadow: 0 1px 2px rgba(15,23,42,.04); border: 1px solid #e2e8f0; }
+/* birincil düğme ve bağlantı rengi tek tip (eski mavi → yeşil) */
+.yonetim main .bg-blue-600 { background-color: #059669; }
+.yonetim main .bg-blue-600:hover { background-color: #047857; }
+.yonetim main .text-blue-600 { color: #047857; }
+.yonetim main .ring-blue-300 { --tw-ring-color: #6ee7b7; }
+.yonetim main button, .yonetim main a { transition: background-color .12s, color .12s, box-shadow .12s, border-color .12s; }
+.yonetim main table thead th { font-weight: 600; }
+/* açma / kapama anahtarı: <label class="anahtar"><input type="checkbox"><span></span></label> */
+.anahtar { position: relative; display: inline-block; width: 2.5rem; height: 1.4rem; flex: none; cursor: pointer; }
+.anahtar input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; z-index: 1; }
+.anahtar span { position: absolute; inset: 0; border-radius: 999px; background: #cbd5e1; transition: background .15s; }
+.anahtar span::after { content: ""; position: absolute; top: 2px; left: 2px; width: calc(1.4rem - 4px); height: calc(1.4rem - 4px);
+  border-radius: 999px; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25); transition: transform .15s; }
+.anahtar input:checked + span { background: #059669; }
+.anahtar input:checked + span::after { transform: translateX(1.1rem); }
+.anahtar input:focus-visible + span { box-shadow: 0 0 0 3px rgba(5,150,105,.3); }
+/* malzeme dokuları (renk örnekleri) */
+.doku-ahsap { background-image: repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 9px, rgba(255,255,255,.14) 9px 11px, transparent 11px 19px); }
+.doku-parlak { background-image: linear-gradient(135deg, rgba(255,255,255,.65), transparent 45%, rgba(255,255,255,.25) 60%, transparent 75%); }

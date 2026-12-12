@@ -1,69 +1,130 @@
 {% extends "base.html" %}
-{% block title %}Kabin tanımları{% endblock %}
+{% block title %}Malzeme ve renkler{% endblock %}
+{% macro anahtar(ad, acik) %}<label class="anahtar" title="Müşteriye açık"><input type="checkbox" name="{{ ad }}" value="1" {% if acik %}checked{% endif %} aria-label="Müşteriye açık"><span></span></label>{% endmacro %}
 {% block content %}
-<a href="/titaniumcam/kabin" class="text-blue-600 text-sm">← Kabin Siparişleri</a>
-<div class="flex flex-wrap items-center justify-between gap-3 mt-1 mb-4">
-  <h1 class="text-2xl font-bold">Kabin tanımları</h1>
-  <a href="/titaniumcam/kabin/ayar" class="text-sm text-slate-500 underline">Gelişmiş alan yetkileri</a>
+<form method="post" id="tanimForm">
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div>
+    <h1>Malzeme ve renkler</h1>
+    <p class="text-sm text-slate-500 mt-1 max-w-2xl">Müşterinin tasarım ekranında gördüğü renkler, bantlar, raylar ve şablonlar. Kapalı olanı müşteri göremez ve seçemez.
+      Birim fiyatlar <a href="/titaniumcam/kabinler?sekme=maliyet" class="text-emerald-700 font-medium hover:underline">Maliyet ve fiyat</a> sayfasındadır.</p>
+  </div>
+  <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold">Değişiklikleri kaydet</button>
 </div>
-{% if kayit %}<div class="bg-emerald-50 text-emerald-700 rounded-lg px-4 py-2 mb-4 text-sm">Kaydedildi.</div>{% endif %}
-<p class="text-sm text-slate-600 mb-4">
-  <b>Müşteriye açık</b> işaretli olmayanı müşteri göremez ve seçemez (sunucu da reddeder).
-  Malzemelerin <b>renk / doku / ad</b> ayarı müşterinin gerçekçi görünümünde ve renk seçiminde kullanılır.
-  Birim fiyatlar ve kâr oranı: <a href="/titaniumcam/kabinler?sekme=maliyet" class="text-blue-600 underline">Kabinler → Maliyetler</a>.
-</p>
+{% if kayit %}<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-2.5 mb-5 text-sm font-medium">✓ Kaydedildi.</div>{% endif %}
 
-<form method="post" class="space-y-6">
-  <div class="grid gap-6">
-    <!-- Müşterinin ekleyebileceği elemanlar -->
-    <div class="bg-white rounded-xl shadow p-4">
-      <h2 class="font-semibold mb-3">Müşterinin ekleyebileceği elemanlar</h2>
-      <div class="grid grid-cols-2 sm:grid-cols-3 gap-2 text-sm">
-        {% for t, ad, acik in ekle %}
-        <label class="flex items-center gap-2 border rounded-lg px-2 py-1.5"><input type="checkbox" name="e:{{ t }}" value="1" {% if acik %}checked{% endif %}> {{ ad }}</label>
-        {% endfor %}
+{# bölümlere hızlı geçiş #}
+<nav class="flex gap-2 overflow-x-auto pb-1 mb-5 text-sm" aria-label="Bölümler">
+  {% for tur, baslik, birim, satirlar, fiyatli in bolumler if tur == 'malzeme' %}<a href="#b-{{ tur }}" class="flex-none rounded-full bg-white border border-slate-200 px-3.5 py-1.5 font-medium text-slate-700 hover:border-emerald-500 hover:text-emerald-700">Renkler <span class="text-slate-400">{{ satirlar|length }}</span></a>{% endfor %}
+  {% for tur, baslik, birim, satirlar, fiyatli in bolumler if tur != 'malzeme' %}<a href="#b-{{ tur }}" class="flex-none rounded-full bg-white border border-slate-200 px-3.5 py-1.5 font-medium text-slate-700 hover:border-emerald-500 hover:text-emerald-700">{{ baslik }} <span class="text-slate-400">{{ satirlar|length }}</span></a>{% endfor %}
+  <a href="#b-eleman" class="flex-none rounded-full bg-white border border-slate-200 px-3.5 py-1.5 font-medium text-slate-700 hover:border-emerald-500 hover:text-emerald-700">Elemanlar</a>
+</nav>
+
+{# ── Renkler / malzemeler: örnek kartları ── #}
+{% for tur, baslik, birim, satirlar, fiyatli in bolumler if tur == 'malzeme' %}
+<section id="b-{{ tur }}" class="mb-8 scroll-mt-20">
+  <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
+    <div>
+      <h2 class="text-base font-semibold">Renkler ve malzemeler</h2>
+      <p class="text-xs text-slate-500">Örneğe dokunup rengi seçin. Ad ve yüzey, müşterinin renk seçiminde ve 3B görünümde kullanılır.</p>
+    </div>
+    <input type="search" id="renkAra" placeholder="Renk veya kod ara…" class="px-3 py-2 text-sm w-full sm:w-56" aria-label="Renk ara">
+  </div>
+  <div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3 sm:gap-4" id="renkler">
+    {% for kod, ad, ek in satirlar %}{% set d = v(tur, kod) %}{% set g = gorunum[kod] %}
+    <div class="renk-kart bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col {% if not d.acik %}kapali{% endif %}" data-ara="{{ (kod ~ ' ' ~ ad ~ ' ' ~ g.ad)|lower }}">
+      <label class="ornek relative block h-24 sm:h-28 cursor-pointer" style="background-color: {{ g.renk }}" title="Rengi değiştir">
+        <span class="yuzey absolute inset-0 doku-{{ g.doku }}"></span>
+        <input type="color" name="g:{{ kod }}:renk" value="{{ g.renk }}" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" aria-label="{{ kod }} rengi">
+        <span class="hex absolute left-2 bottom-2 rounded-md bg-white/90 px-1.5 py-0.5 text-[11px] font-mono text-slate-700 shadow-sm">{{ g.renk|upper }}</span>
+        <span class="absolute right-2 top-2 rounded-md bg-slate-900/70 text-white px-1.5 py-0.5 text-[11px] font-medium">{{ ek }}</span>
+      </label>
+      <div class="p-3 space-y-2.5 flex-1 flex flex-col">
+        <div class="flex items-center justify-between gap-2">
+          <span class="font-mono text-xs text-slate-500 truncate" title="{{ ad }}">{{ kod }}</span>
+          {{ anahtar('a:' ~ tur ~ ':' ~ kod, d.acik) }}
+        </div>
+        <input name="g:{{ kod }}:ad" value="{{ g.ad }}" placeholder="Müşteriye görünen ad" aria-label="{{ kod }} müşteriye görünen ad" class="w-full px-2.5 py-1.5 text-sm font-medium">
+        <select name="g:{{ kod }}:doku" aria-label="{{ kod }} yüzey" class="w-full px-2 py-1.5 text-sm">{% for dk, dad in dokular %}<option value="{{ dk }}" {% if g.doku == dk %}selected{% endif %}>{{ dad }}</option>{% endfor %}</select>
+        <input type="hidden" name="f:{{ tur }}:{{ kod }}" value="">
       </div>
-      <p class="text-xs text-slate-400 mt-2">İşaretsiz olanı yalnız yönetici ekleyebilir.</p>
     </div>
+    {% endfor %}
   </div>
+  <p id="renkYok" class="hidden text-sm text-slate-500 py-6 text-center">Aramaya uyan renk yok.</p>
+  {% if not satirlar %}<p class="text-sm text-slate-500 bg-white border border-dashed border-slate-300 rounded-xl p-6 text-center">Henüz malzeme yok. Malzemeler TitaniumCam tanımlarından gelir.</p>{% endif %}
+</section>
+{% endfor %}
 
-  <div class="grid lg:grid-cols-2 gap-6">
-  {% for tur, baslik, birim, satirlar, fiyatli in bolumler %}
-    <div class="bg-white rounded-xl shadow p-4">
-      <h2 class="font-semibold mb-2">{{ baslik }}</h2>
-      <table class="w-full text-sm">
-        <thead class="text-slate-400 text-xs"><tr>
-          <th class="text-left py-1">{% if tur != 'baglanti' %}Müşteriye açık{% endif %}</th><th class="text-left py-1">Ad</th>
-          <th class="text-right py-1">{% if tur == 'sablon' %}Ölçü aralığı (mm) min–max{% endif %}</th></tr></thead>
-        <tbody>
-        {% for kod, ad, ek in satirlar %}
-        {% set d = v(tur, kod) %}
-        <tr class="border-t align-top">
-          <td class="py-1.5 pr-2 w-24">{% if tur != 'baglanti' %}<input type="checkbox" name="a:{{ tur }}:{{ kod }}" value="1" {% if d.acik %}checked{% endif %}>{% endif %}</td>
-          <td class="py-1.5"><span class="font-mono text-xs text-slate-500">{{ kod }}</span> {% if ad != kod %}{{ ad }}{% endif %} <span class="text-xs text-slate-400">{{ ek }}</span>
-            {% if tur == 'malzeme' %}{% set g = gorunum[kod] %}
-            <div class="flex flex-wrap items-center gap-1.5 mt-1 text-xs" title="Müşterinin 3B gerçekçi görünümünde ve renk seçiminde kullanılır">
-              <input type="color" name="g:{{ kod }}:renk" value="{{ g.renk }}" class="w-8 h-7 border rounded p-0.5">
-              <input name="g:{{ kod }}:ad" value="{{ g.ad }}" placeholder="Müşteriye görünen ad" class="border rounded px-1.5 py-1 w-28">
-              <select name="g:{{ kod }}:doku" class="border rounded px-1 py-1">{% for dk, dad in dokular %}<option value="{{ dk }}" {% if g.doku == dk %}selected{% endif %}>{{ dad }}</option>{% endfor %}</select>
-            </div>{% endif %}</td>
-          <td class="py-1.5 text-right whitespace-nowrap">
-            <input type="hidden" name="f:{{ tur }}:{{ kod }}" value="">
-              {% if tur == 'sablon' %}
-              <div class="grid grid-cols-3 gap-1 text-xs text-left">
-                {% for alan, aad in [('boy','Boy'),('en','En'),('derinlik','Der.')] %}
-                <label>{{ aad }}<div class="flex gap-0.5"><input name="s:{{ kod }}:{{ alan }}:min" value="{{ '%g'|format(sinirlar[kod][alan][0]) }}" class="border rounded px-1 w-14"><input name="s:{{ kod }}:{{ alan }}:max" value="{{ '%g'|format(sinirlar[kod][alan][1]) }}" class="border rounded px-1 w-14"></div></label>
-                {% endfor %}
-              </div>
-              {% endif %}
-          </td>
-        </tr>
-        {% endfor %}
-        </tbody>
-      </table>
+{# ── Diğer tanımlar ── #}
+<div class="grid lg:grid-cols-2 gap-5 items-start">
+{% for tur, baslik, birim, satirlar, fiyatli in bolumler if tur != 'malzeme' %}
+  <section id="b-{{ tur }}" class="bg-white rounded-xl border border-slate-200 scroll-mt-20 {% if tur == 'sablon' %}lg:col-span-2{% endif %}">
+    <div class="flex items-center justify-between px-4 py-3 border-b border-slate-200">
+      <h2 class="font-semibold">{{ baslik }}</h2>
+      <span class="text-xs text-slate-400">{% if tur == 'baglanti' %}{{ satirlar|length }} kayıt{% else %}Müşteriye açık{% endif %}</span>
     </div>
-  {% endfor %}
-  </div>
-  <div class="sticky bottom-0 bg-slate-100/90 py-3"><button class="bg-blue-600 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button></div>
+    <ul class="divide-y divide-slate-100">
+      {% for kod, ad, ek in satirlar %}{% set d = v(tur, kod) %}
+      <li class="px-4 py-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">
+        <div class="min-w-0 flex-1">
+          <div class="text-sm font-medium text-slate-800 truncate">{{ ad }}</div>
+          <div class="text-xs text-slate-400">{% if ad != kod %}<span class="font-mono">{{ kod }}</span>{% if ek %} · {% endif %}{% endif %}{{ ek }}</div>
+        </div>
+        {% if tur == 'sablon' %}
+        <div class="flex gap-3 text-xs text-slate-500 order-3 w-full sm:order-none sm:w-auto">
+          {% for alan, aad in [('boy','Boy'),('en','En'),('derinlik','Derinlik')] %}
+          <div><div class="mb-0.5">{{ aad }} <span class="text-slate-400">min – max</span></div>
+            <div class="flex items-center gap-1"><input name="s:{{ kod }}:{{ alan }}:min" value="{{ '%g'|format(sinirlar[kod][alan][0]) }}" inputmode="numeric" aria-label="{{ ad }} {{ aad }} en az" class="w-16 px-2 py-1 text-sm text-right tabular-nums"><span>–</span><input name="s:{{ kod }}:{{ alan }}:max" value="{{ '%g'|format(sinirlar[kod][alan][1]) }}" inputmode="numeric" aria-label="{{ ad }} {{ aad }} en çok" class="w-16 px-2 py-1 text-sm text-right tabular-nums"></div></div>
+          {% endfor %}
+        </div>
+        {% endif %}
+        <input type="hidden" name="f:{{ tur }}:{{ kod }}" value="">
+        {% if tur != 'baglanti' %}{{ anahtar('a:' ~ tur ~ ':' ~ kod, d.acik) }}{% endif %}
+      </li>
+      {% else %}
+      <li class="px-4 py-5 text-sm text-slate-400 text-center">Kayıt yok.</li>
+      {% endfor %}
+    </ul>
+  </section>
+{% endfor %}
+
+  <section id="b-eleman" class="bg-white rounded-xl border border-slate-200 scroll-mt-20 lg:col-span-2">
+    <div class="px-4 py-3 border-b border-slate-200">
+      <h2 class="font-semibold">Müşterinin ekleyebileceği elemanlar</h2>
+      <p class="text-xs text-slate-500">Kapalı olanı yalnız yönetici ekleyebilir.</p>
+    </div>
+    <div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-x-6 px-4 py-2">
+      {% for t, ad, acik in ekle %}
+      <div class="flex items-center justify-between gap-3 py-2 text-sm"><span class="font-medium text-slate-700">{{ ad }}</span>{{ anahtar('e:' ~ t, acik) }}</div>
+      {% endfor %}
+    </div>
+  </section>
+</div>
+
+<div class="sticky bottom-0 -mx-4 sm:-mx-6 lg:-mx-8 mt-6 px-4 sm:px-6 lg:px-8 py-3 bg-white/90 backdrop-blur border-t border-slate-200 flex items-center justify-between gap-3">
+  <a href="/titaniumcam/kabin/ayar" class="text-sm text-slate-500 hover:text-slate-800">Alan yetkileri →</a>
+  <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6 py-2.5 text-sm font-semibold">Değişiklikleri kaydet</button>
+</div>
 </form>
+<style>.renk-kart.kapali .ornek { filter: grayscale(.85); opacity: .55; }</style>
+{% endblock %}
+{% block scripts %}
+<script>
+document.querySelectorAll('.renk-kart').forEach(function (k) {
+  var renk = k.querySelector('input[type=color]'), ornek = k.querySelector('.ornek'),
+      yuzey = k.querySelector('.yuzey'), hex = k.querySelector('.hex'),
+      doku = k.querySelector('select'), acik = k.querySelector('.anahtar input');
+  renk.addEventListener('input', function () { ornek.style.backgroundColor = renk.value; hex.textContent = renk.value.toUpperCase(); });
+  doku.addEventListener('change', function () { yuzey.className = 'yuzey absolute inset-0 doku-' + doku.value; });
+  acik.addEventListener('change', function () { k.classList.toggle('kapali', !acik.checked); });
+});
+var ara = document.getElementById('renkAra');
+if (ara) ara.addEventListener('input', function () {
+  var q = ara.value.trim().toLocaleLowerCase('tr'), n = 0;
+  document.querySelectorAll('.renk-kart').forEach(function (k) {
+    var uyar = !q || k.dataset.ara.indexOf(q) >= 0; k.classList.toggle('hidden', !uyar); if (uyar) n++; });
+  document.getElementById('renkYok').classList.toggle('hidden', n > 0 || !q);
+});
+</script>
 {% endblock %}

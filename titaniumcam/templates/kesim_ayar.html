@@ -1,43 +1,89 @@
 {% extends "base.html" %}
-{% block title %}Levhalar ve kesim{% endblock %}
+{% block title %}Levha ve bantlar{% endblock %}
 {% block content %}
-<a href="/titaniumcam/admin" class="text-blue-600 text-sm">← Yönetici</a>
-<h1 class="text-2xl font-bold mt-1 mb-1">📐 Levhalar ve kesim</h1>
-<p class="text-slate-500 mb-4 text-sm max-w-3xl">Müşterinin sipariş vermeden önce gördüğü kesim özetinde (kaç plaka, kaç metre bant, kaç bağlantı) seçebileceği levha ölçüleri ve kesim payları.</p>
-{% if mesaj %}<div class="bg-emerald-50 text-emerald-700 rounded-lg px-4 py-2 mb-4 text-sm">{{ mesaj }}</div>{% endif %}
-<form method="post" action="/titaniumcam/kesim" class="bg-white rounded-xl shadow p-5 max-w-2xl space-y-4 text-sm">
-  <div>
-    <div class="font-semibold mb-2">Levha ölçüleri <span class="font-normal text-slate-400">(mm · ilk sıradaki varsayılandır · silmek için ölçüleri boşaltın)</span></div>
-    <div class="space-y-2" id="levhalar">
-      {% for l in ayar.levhalar + [{'ad': '', 'boy': '', 'en': ''}, {'ad': '', 'boy': '', 'en': ''}] %}
-      <div class="grid grid-cols-7 gap-2 items-center">
-        <input name="ad" value="{{ l.ad }}" placeholder="Ad (ör. 3660 × 1830)" class="col-span-3 border rounded-lg px-3 py-2">
-        <input name="boy" value="{{ '%g'|format(l.boy) if l.boy else '' }}" inputmode="numeric" placeholder="Boy" class="col-span-2 border rounded-lg px-3 py-2 text-right">
-        <input name="en" value="{{ '%g'|format(l.en) if l.en else '' }}" inputmode="numeric" placeholder="En" class="col-span-2 border rounded-lg px-3 py-2 text-right">
+<h1>Levha ve bantlar</h1>
+<p class="text-sm text-slate-500 mt-1 mb-5 max-w-2xl">Kesim özetinde ve "Ölçüye kesim" sayfasında kullanılan levha ölçüleri, kesim payları ve kenar bandı seçenekleri.</p>
+{% if mesaj %}<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-2.5 mb-5 text-sm font-medium">✓ {{ mesaj }}</div>{% endif %}
+
+<div class="grid xl:grid-cols-2 gap-5 items-start">
+<form method="post" action="/titaniumcam/kesim" class="bg-white rounded-xl border border-slate-200 text-sm">
+  <div class="px-5 py-4 border-b border-slate-200">
+    <h2 class="font-semibold text-base">Levha ölçüleri</h2>
+    <p class="text-xs text-slate-500 mt-0.5">Ölçüler mm. İlk sıradaki, müşteriye varsayılan olarak gelir.</p>
+  </div>
+  <div class="px-5 py-4">
+    <div class="hidden sm:grid grid-cols-[3.5rem_1fr_6rem_6rem_2rem] gap-2 text-xs font-medium text-slate-500 mb-1.5"><span></span><span>Ad</span><span>Boy</span><span>En</span><span></span></div>
+    <div class="space-y-3 sm:space-y-2 divide-y divide-slate-100 sm:divide-y-0 [&>*+*]:pt-3 sm:[&>*+*]:pt-0" id="levhalar">
+      {% for l in ayar.levhalar + [{'ad': '', 'boy': '', 'en': ''}] %}
+      <div class="satir grid grid-cols-[3.5rem_1fr_1fr_2rem] sm:grid-cols-[3.5rem_1fr_6rem_6rem_2rem] gap-2 items-center">
+        <div class="onizle row-span-2 sm:row-span-1 h-10 flex items-center justify-center" aria-hidden="true"><span class="block bg-emerald-100 border border-emerald-500 rounded-sm"></span></div>
+        <input name="ad" value="{{ l.ad }}" placeholder="Ad (ör. 3660 × 1830)" aria-label="Levha adı" class="col-span-2 sm:col-span-1 px-3 py-2 min-w-0">
+        <span class="sm:hidden"></span>
+        <input name="boy" value="{{ '%g'|format(l.boy) if l.boy else '' }}" inputmode="numeric" placeholder="Boy" aria-label="Boy (mm)" class="px-3 py-2 text-right tabular-nums min-w-0">
+        <input name="en" value="{{ '%g'|format(l.en) if l.en else '' }}" inputmode="numeric" placeholder="En" aria-label="En (mm)" class="px-3 py-2 text-right tabular-nums min-w-0">
+        <button type="button" class="sil h-9 w-8 grid place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Levhayı sil" title="Sil">
+          <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
       </div>
       {% endfor %}
     </div>
+    <button type="button" data-ekle="levhalar" class="mt-3 text-sm font-semibold text-emerald-700 hover:text-emerald-800">+ Levha ekle</button>
   </div>
-  <div class="grid grid-cols-2 gap-3">
-    <label>Testere payı (mm)<input name="testere" value="{{ '%g'|format(ayar.testere) }}" inputmode="decimal" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
-    <label>Levha kenar temizleme payı (mm)<input name="kenar" value="{{ '%g'|format(ayar.kenar) }}" inputmode="decimal" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+  <div class="px-5 py-4 border-t border-slate-200 grid grid-cols-2 gap-4">
+    <label class="font-medium">Testere payı (mm)<input name="testere" value="{{ '%g'|format(ayar.testere) }}" inputmode="decimal" class="mt-1 px-3 py-2 w-full font-normal"></label>
+    <label class="font-medium">Kenar temizleme payı (mm)<input name="kenar" value="{{ '%g'|format(ayar.kenar) }}" inputmode="decimal" class="mt-1 px-3 py-2 w-full font-normal"></label>
+    <p class="col-span-2 text-xs text-slate-500">Desen yönü malzemeye göre başlar: yüzeyi "Ahşap desen" olan malzeme suyuna, diğerleri serbest kesilir. Müşteri kesim özetinde değiştirebilir.</p>
   </div>
-  <p class="text-xs text-slate-400">Desen yönü malzemeye göre başlar: Tanımlar'da dokusu "Ahşap desen" olan malzeme suyuna, diğerleri serbest. Müşteri kesim özetinde değiştirebilir.</p>
-  <button class="bg-blue-600 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button>
+  <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 rounded-b-xl text-right">
+    <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2 font-semibold">Levhaları kaydet</button>
+  </div>
 </form>
 
-<form method="post" action="/titaniumcam/kesim/bant" class="bg-white rounded-xl shadow p-5 max-w-2xl space-y-3 text-sm mt-5" id="bantlar">
-  <div class="font-semibold">Ölçüye kesim: kenar bandı seçenekleri</div>
-  <p class="text-slate-500">Müşterinin "Ölçüye kesim" sayfasında seçtiği bantlar. İlk sıradaki varsayılandır. Örnek: <i>PVC 0,40 mm</i>, <i>PVC 0,80 mm</i>, <i>PVC 2 mm</i>.
-    Hepsini boş bırakırsanız TitaniumCam tanımlarındaki bantlar gösterilir. Fiyat metre başınadır; girilmezse parça tutarı müşteriye gösterilmez. Silmek için adı boşaltın.</p>
-  <div class="space-y-2">
-    {% for b in bantlar + [{'ad': '', 'fiyat': 0}, {'ad': '', 'fiyat': 0}, {'ad': '', 'fiyat': 0}] %}
-    <div class="grid grid-cols-7 gap-2 items-center">
-      <input name="bant_ad" value="{{ b.ad }}" maxlength="30" placeholder="Bant adı (ör. PVC 0,80 mm)" class="col-span-5 border rounded-lg px-3 py-2">
-      <input name="bant_fiyat" value="{{ '%g'|format(b.fiyat) if b.fiyat else '' }}" inputmode="decimal" placeholder="₺/m" class="col-span-2 border rounded-lg px-3 py-2 text-right">
-    </div>
-    {% endfor %}
+<form method="post" action="/titaniumcam/kesim/bant" class="bg-white rounded-xl border border-slate-200 text-sm" id="bantlar">
+  <div class="px-5 py-4 border-b border-slate-200">
+    <h2 class="font-semibold text-base">Ölçüye kesim: kenar bandı seçenekleri</h2>
+    <p class="text-xs text-slate-500 mt-0.5">Müşterinin "Ölçüye kesim" sayfasında seçtiği bantlar; ilk sıradaki varsayılandır. Liste boşsa TitaniumCam tanımlarındaki bantlar gösterilir.</p>
   </div>
-  <button class="bg-blue-600 text-white rounded-lg px-6 py-2.5 font-semibold">Bantları kaydet</button>
+  <div class="px-5 py-4">
+    <div class="grid grid-cols-[1fr_6.5rem_2rem] gap-2 text-xs font-medium text-slate-500 mb-1.5"><span>Bant adı</span><span>Fiyat (₺/m)</span><span></span></div>
+    <div class="space-y-2" id="bantSatir">
+      {% for b in bantlar + [{'ad': '', 'fiyat': 0}] %}
+      <div class="satir grid grid-cols-[1fr_6.5rem_2rem] gap-2 items-center">
+        <input name="bant_ad" value="{{ b.ad }}" maxlength="30" placeholder="ör. PVC 0,80 mm" aria-label="Bant adı" class="px-3 py-2 min-w-0">
+        <input name="bant_fiyat" value="{{ '%g'|format(b.fiyat) if b.fiyat else '' }}" inputmode="decimal" placeholder="—" aria-label="Metre fiyatı" class="px-3 py-2 text-right tabular-nums min-w-0">
+        <button type="button" class="sil h-9 w-8 grid place-items-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Bandı sil" title="Sil">
+          <svg viewBox="0 0 24 24" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+      </div>
+      {% endfor %}
+    </div>
+    <button type="button" data-ekle="bantSatir" class="mt-3 text-sm font-semibold text-emerald-700 hover:text-emerald-800">+ Bant ekle</button>
+    <p class="text-xs text-slate-500 mt-3">Fiyat girilmezse parça tutarı müşteriye gösterilmez.</p>
+  </div>
+  <div class="px-5 py-3 border-t border-slate-200 bg-slate-50 rounded-b-xl text-right">
+    <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2 font-semibold">Bantları kaydet</button>
+  </div>
 </form>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function onizle(s) {                                   // levhanın oranlı küçük çizimi
+  var k = s.querySelector('.onizle span'); if (!k) return;
+  var b = parseFloat(s.querySelector('[name=boy]').value), e = parseFloat(s.querySelector('[name=en]').value);
+  if (!(b > 0 && e > 0)) { k.style.width = k.style.height = '0'; k.style.borderWidth = '0'; return; }
+  var o = Math.min(48 / b, 34 / e); k.style.borderWidth = ''; k.style.width = Math.max(6, b * o) + 'px'; k.style.height = Math.max(6, e * o) + 'px';
+}
+document.querySelectorAll('#levhalar .satir').forEach(onizle);
+document.addEventListener('input', function (ev) { var s = ev.target.closest('#levhalar .satir'); if (s) onizle(s); });
+document.addEventListener('click', function (ev) {
+  var sil = ev.target.closest('.sil'), ekle = ev.target.closest('[data-ekle]');
+  if (sil) {                                           // son satır kalırsa yalnız boşalt
+    var s = sil.closest('.satir'), liste = s.parentNode;
+    if (liste.children.length > 1) s.remove(); else { s.querySelectorAll('input').forEach(function (i) { i.value = ''; }); onizle(s); }
+  } else if (ekle) {
+    var l = document.getElementById(ekle.dataset.ekle), y = l.lastElementChild.cloneNode(true);
+    y.querySelectorAll('input').forEach(function (i) { i.value = ''; });
+    l.appendChild(y); onizle(y); y.querySelector('input').focus();
+  }
+});
+</script>
 {% endblock %}

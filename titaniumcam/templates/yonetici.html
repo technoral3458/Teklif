@@ -1,46 +1,50 @@
 {% extends "base.html" %}
-{% block title %}Yönetici — {{ firma().ad }}{% endblock %}
+{% block title %}Yönetim — {{ firma().ad }}{% endblock %}
 {% block content %}
-<h1 class="text-2xl font-bold mb-1">⚙️ Yönetici</h1>
-<p class="text-sm text-slate-500 mb-5">Online dolap sisteminin bütün yönetimi buradan.</p>
+<div class="flex flex-wrap items-end justify-between gap-3 mb-6">
+  <div><h1>Genel bakış</h1><p class="text-sm text-slate-500 mt-1">Siparişler, katalog ve ayarlar.</p></div>
+  <a href="/" target="_blank" class="text-sm font-semibold rounded-lg border border-slate-300 bg-white px-4 py-2 hover:border-emerald-500 hover:text-emerald-700">Mağazayı aç ↗</a>
+</div>
 
-<div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-6">
-  <a href="/titaniumcam/kabin?durum=bekliyor" class="bg-white rounded-xl shadow p-4 {% if s.bekleyen %}ring-2 ring-amber-300{% endif %}">
-    <div class="text-2xl font-bold {% if s.bekleyen %}text-amber-600{% endif %}">{{ s.bekleyen }}</div><div class="text-xs text-slate-500">Onay bekleyen sipariş</div></a>
-  <a href="/titaniumcam/kabin" class="bg-white rounded-xl shadow p-4"><div class="text-2xl font-bold">{{ s.siparis }}</div><div class="text-xs text-slate-500">Toplam sipariş</div></a>
-  <a href="/titaniumcam/ayarlar#musteriler" class="bg-white rounded-xl shadow p-4"><div class="text-2xl font-bold">{{ s.musteri }}</div><div class="text-xs text-slate-500">Müşteri</div></a>
-  <a href="/titaniumcam/kabinler" class="bg-white rounded-xl shadow p-4"><div class="text-2xl font-bold">{{ s.model }}</div><div class="text-xs text-slate-500">Satıştaki kabin</div></a>
+<div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-8">
+  <a href="/titaniumcam/kabin?durum=bekliyor" class="rounded-xl p-4 sm:p-5 border {% if s.bekleyen %}bg-amber-50 border-amber-300{% else %}bg-white border-slate-200{% endif %} hover:border-emerald-500">
+    <div class="text-xs font-medium {% if s.bekleyen %}text-amber-800{% else %}text-slate-500{% endif %}">Onay bekleyen</div>
+    <div class="text-3xl font-bold tabular-nums mt-1 {% if s.bekleyen %}text-amber-700{% else %}text-slate-900{% endif %}">{{ s.bekleyen }}</div>
+    <div class="text-xs mt-1 {% if s.bekleyen %}text-amber-700{% else %}text-slate-400{% endif %}">{% if s.bekleyen %}İncele →{% else %}Bekleyen sipariş yok{% endif %}</div></a>
+  {% for url, ad, sayi, alt in [('/titaniumcam/kabin', 'Toplam sipariş', s.siparis, 'Siparişler →'), ('/titaniumcam/ayarlar#musteriler', 'Müşteri', s.musteri, 'Müşteriler →'), ('/titaniumcam/kabinler', 'Satıştaki kabin', s.model, 'Kabinler →')] %}
+  <a href="{{ url }}" class="bg-white rounded-xl p-4 sm:p-5 border border-slate-200 hover:border-emerald-500">
+    <div class="text-xs font-medium text-slate-500">{{ ad }}</div>
+    <div class="text-3xl font-bold tabular-nums mt-1 text-slate-900">{{ sayi }}</div>
+    <div class="text-xs mt-1 text-slate-400">{{ alt }}</div></a>
+  {% endfor %}
 </div>
 
 {% set bolumler = [
-  ('Satış', [
-    ('/titaniumcam/kabin', '🧰', 'Kabin siparişleri', 'Onay, düzeltme, .tkabin indirme'),
-    ('/titaniumcam/kabinler', '🗄️', 'Kabinler', 'Satışa sunulan kabinler: tasarla, satışa aç, grupla'),
-    ('/titaniumcam/kabinler?sekme=maliyet', '💰', 'Maliyetler', 'Kabin başına maliyet, kâr ve satış fiyatı; birim fiyatlar'),
-    ('/titaniumcam/kesim', '📐', 'Levhalar ve kesim', 'Kesim özetindeki levha ölçüleri (3660×1830, 2800×2100…), testere ve kenar payı'),
-    ('/titaniumcam/koltuk', '🛋️', 'Koltuk iskeleti', 'Fotoğraf + ölçüden eğrisel koltuk iskeleti; CNC için DXF plakaları'),
-    ('/titaniumcam/stand', '🏗️', 'Stand tasarımı', 'Fuar standı bölümü (şu an mağazada kapalı; buradan açılır), yapay zekâ anahtarı, fiyatlar'),
-    ('/', '🛍️', 'Mağazayı aç', 'Müşterinin gördüğü sayfa'),
+  ('Satış ve katalog', [
+    ('/titaniumcam/kabin', 'Siparişler', 'Onay, düzeltme, .tkabin indirme'),
+    ('/titaniumcam/kabinler', 'Kabinler', 'Satışa sunulan kabinler: tasarla, satışa aç, grupla'),
+    ('/titaniumcam/kabinler?sekme=maliyet', 'Maliyet ve fiyat', 'Kabin başına maliyet, kâr ve satış fiyatı; birim fiyatlar'),
+    ('/titaniumcam/kabin/tanimlar', 'Malzeme ve renkler', 'Müşterinin seçebildiği renkler, bantlar, raylar; ölçü sınırları'),
+    ('/titaniumcam/kesim', 'Levha ve bantlar', 'Levha ölçüleri, testere ve kenar payı, ölçüye kesim bantları'),
+    ('/titaniumcam/kabin/ayar', 'Alan yetkileri', 'Müşteri ve yönetici hangi alanı değiştirebilir'),
   ]),
-  ('Ürün tanımları', [
-    ('/titaniumcam/kabin/tanimlar', '🧾', 'Tanımlar', 'Müşterinin kullanabileceği malzeme, bant, ray…; renk / doku; ölçü sınırları'),
-    ('/titaniumcam/kabin/ayar', '🎛️', 'Gelişmiş alan yetkileri', 'Müşteri ve yönetici hangi alanı değiştirebilir'),
-  ]),
-  ('Lisans', [
-    ('/titaniumcam/acil-lisans', '🛟', 'Acil lisans', s.lisans ~ ' lisans · bozulan bilgisayar için geçici lisans'),
+  ('Diğer bölümler', [
+    ('/titaniumcam/koltuk', 'Koltuk iskeleti', 'Fotoğraf ve ölçüden eğrisel koltuk iskeleti; CNC için DXF plakaları'),
+    ('/titaniumcam/stand', 'Stand tasarımı', 'Fuar standı bölümü, yapay zekâ anahtarı, fiyatlar'),
   ]),
   ('Sistem', [
-    ('/titaniumcam/ayarlar', '🔧', 'Ayarlar', 'Firma adı · sipariş onayı (' ~ ('otomatik' if akis.kabin_onay == 'otomatik' else 'yönetici onaylar') ~ ') · müşteriler · şifre'),
-    ('/titaniumcam/api', '🔑', 'TitaniumCam API', s.anahtar ~ ' etkin anahtar · siparişleri programa aktarır (Ayarlar içinde)'),
+    ('/titaniumcam/ayarlar', 'Ayarlar', 'Firma adı · sipariş onayı (' ~ ('otomatik' if akis.kabin_onay == 'otomatik' else 'yönetici onaylar') ~ ') · müşteriler · şifre'),
+    ('/titaniumcam/api', 'TitaniumCam API', s.anahtar ~ ' etkin anahtar · siparişleri programa aktarır'),
+    ('/titaniumcam/acil-lisans', 'Acil lisans', s.lisans ~ ' lisans · bozulan bilgisayar için geçici lisans'),
   ]),
 ] %}
 {% for baslik, kartlar in bolumler %}
-<h2 class="text-xs font-semibold uppercase tracking-wide text-slate-400 mb-2 mt-5">{{ baslik }}</h2>
-<div class="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-  {% for url, ikon, ad, ac in kartlar %}
-  <a href="{{ url }}" class="bg-white rounded-xl shadow p-4 flex gap-3 items-start hover:ring-2 ring-blue-300">
-    <div class="text-2xl leading-none">{{ ikon }}</div>
-    <div><div class="font-semibold">{{ ad }}</div><div class="text-sm text-slate-500">{{ ac }}</div></div>
+<h2 class="text-xs font-semibold uppercase tracking-wider text-slate-500 mb-2 mt-6">{{ baslik }}</h2>
+<div class="grid sm:grid-cols-2 xl:grid-cols-3 gap-3">
+  {% for url, ad, ac in kartlar %}
+  <a href="{{ url }}" class="group bg-white rounded-xl border border-slate-200 p-4 flex items-center gap-3 hover:border-emerald-500">
+    <div class="min-w-0 flex-1"><div class="font-semibold text-slate-900">{{ ad }}</div><div class="text-sm text-slate-500 mt-0.5">{{ ac }}</div></div>
+    <span class="text-slate-300 group-hover:text-emerald-600 text-lg" aria-hidden="true">→</span>
   </a>
   {% endfor %}
 </div>
