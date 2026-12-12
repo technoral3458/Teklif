@@ -160,7 +160,7 @@ def test_kesim_akisi(o):
     assert oz["plaka"] == sum(x["plaka_sayisi"] for x in oz["gruplar"])
 
     s = c.get("/magaza/kesim").text
-    assert "MDF Beyaz" in s and "Suntalam Meşe" in s and "122 m" in s and "Minifix 15" in s and s.count("<svg") == oz["plaka"]
+    assert "MDF Beyaz" in s and "Suntalam Meşe" in s and "122 m" in s and "Minifix 15" in s and s.count('viewBox="0 0 3660 1830"') == oz["plaka"]     # plaka çizimleri (üst menüdeki simgeler hariç)
     assert "2800 × 2100" in s and "Sofrasına" in s
     # seçim: MDF için 2800×2100 + suyuna → kaydedilir, sonuç değişir
     r = c.post("/magaza/kesim", data={"levha:MDF18|18": "1", "yon:MDF18|18": "suyuna", "levha:ARK8|8": "9", "yon:ARK8|8": "x"},

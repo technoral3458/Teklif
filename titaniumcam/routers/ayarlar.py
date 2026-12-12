@@ -58,10 +58,11 @@ async def akis_kaydet(kabin_onay: str = Form("yonetici"), magaza_asama: str = Fo
 
 
 @router.post("/titaniumcam/ayarlar/firma")
-async def firma_kaydet(ad: str = Form("")):
+async def firma_kaydet(ad: str = Form(""), telefon: str = Form(""), serit: str = Form("")):
     ad = " ".join(ad.split())[:60]
     if ad:
-        _ayar_yaz("firma", {"ad": ad})
+        _ayar_yaz("firma", {"ad": ad, "telefon": " ".join(telefon.split())[:30],
+                            "serit": "\n".join(x.strip()[:90] for x in serit.splitlines() if x.strip())[:600]})
     return RedirectResponse("/titaniumcam/ayarlar?mesaj=Firma adı kaydedildi", status_code=303)
 
 

@@ -80,7 +80,9 @@ def _ayar_yaz(anahtar, deger):
                (anahtar, json.dumps(deger, ensure_ascii=False)))
 
 
-FIRMA_VARSAYILAN = {"ad": "Titanium"}
+FIRMA_VARSAYILAN = {"ad": "Titanium", "telefon": "",
+                    "serit": "Ölçüye özel milimetrik üretim\nSiparişten önce kesim özeti: kaç plaka, kaç metre bant\n"
+                             "Üyelik gerekmez · giriş yalnız siparişte\nDolabınızı 3B tasarlayın, fiyatı anında görün"}
 
 
 def firma_bilgisi():
@@ -88,6 +90,7 @@ def firma_bilgisi():
     f.update({k: v for k, v in (_ayar("firma", {}) or {}).items() if v})
     parca = f["ad"].rsplit(" ", 1)
     f["ad1"], f["ad2"] = (parca[0], parca[1]) if len(parca) == 2 else (f["ad"], "")
+    f["serit_satirlari"] = [x.strip()[:90] for x in str(f["serit"]).splitlines() if x.strip()][:6] + ([f"📞 {f['telefon']}"] if f["telefon"] else [])
     return f
 
 

@@ -75,7 +75,10 @@ def _ctx(request, cust, **extra):
                    "(SELECT COUNT(*) FROM ekstra_parca WHERE musteri=? AND order_id=0) c", (owner, owner)) if owner else None
     from routers.stand import stand_acik
     base = {"request": request, "cust": cust, "google_client_id": GOOGLE_CLIENT_ID, "sosyal_test": SOSYAL_TEST,
-            "cart_count": dolap["c"] if dolap else 0, "stand_acik": stand_acik()}
+            "cart_count": dolap["c"] if dolap else 0, "stand_acik": stand_acik(),
+            "nav_gruplar": [r["g"] for r in db.query(
+                "SELECT COALESCE(NULLIF(kategori, ''), sablon) g, MIN(sira) s FROM kabin_model WHERE acik=1 "
+                "GROUP BY g ORDER BY s LIMIT 5")]}
     base.update(extra)
     return base
 
@@ -236,23 +239,30 @@ async def sosyal(request: Request, provider: str = Form(...), email: str = Form(
 # Katalog + ürün yapılandırma
 # --------------------------------------------------------------------------
 @router.get("/magaza", response_class=HTMLResponse)
-async def magaza_home(request: Request):
+async def magaza_home(request: Request, q: str = "", grup: str = ""):
     cust = current_customer(request)
+    q = " ".join(q.split())[:60]
     dolap_hata = ""
     try:                                  # Online Kabin şablonları motor servisinden gelir
         import kabin_istemci as KI
         from routers.kabin import magaza_modelleri, _gruplar, _kullanilan_gorunum
         bil = await KI.bilgi()
         modeller = await magaza_modelleri()           # yalnız yöneticinin yayınladığı kabinler
+        tumu = len(modeller)
+        if q:                             # arama: ad, açıklama ve grup içinde (büyük / küçük harf ve Türkçe i duyarsız)
+            kucuk = lambda s: str(s or "").replace("İ", "i").replace("I", "ı").lower()   # noqa: E731
+            modeller = [m for m in modeller if all(k in kucuk(m["ad"]) + " " + kucuk(m.get("aciklama")) + " " + kucuk(m["grup"])
+                                                   for k in kucuk(q).split())]
         gruplar, gorunum = _gruplar(modeller), _kullanilan_gorunum(modeller, bil)
     except Exception as e:
-        modeller, gruplar, gorunum = [], [], {}
+        modeller, gruplar, gorunum, tumu = [], [], {}, 0
         dolap_hata = getattr(e, "mesaj", "") or "Kabin motoru şu an çalışmıyor"
     owner, _g, _c = _owner(request)
     r = db.one("SELECT COUNT(*) c FROM kabin_taslak WHERE musteri=?", (owner,)) if owner else None
     return templates.TemplateResponse(request, "magaza_home.html",
                                       _ctx(request, cust, modeller=modeller, gruplar=gruplar,
-                                           gorunum=gorunum, dolap_hata=dolap_hata, taslak_sayisi=r["c"] if r else 0))
+                                           gorunum=gorunum, dolap_hata=dolap_hata, taslak_sayisi=r["c"] if r else 0,
+                                           q=q, secili_grup=grup if any(g == grup for g, _l in gruplar) else "", tumu=tumu))
 
 
 @router.get("/magaza/urun/{pid}")

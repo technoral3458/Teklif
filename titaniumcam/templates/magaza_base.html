@@ -4,39 +4,69 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Mağaza — {{ firma().ad }}{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&family=Dancing+Script:wght@600&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
+  <script>tailwind.config = {theme: {extend: {fontFamily: {sans: ['Poppins', 'ui-sans-serif', 'system-ui', 'sans-serif'], el: ['"Dancing Script"', 'cursive']}}}}</script>
+  <style>
+    .serit { animation: serit 40s linear infinite; }
+    .serit:hover { animation-play-state: paused; }
+    @keyframes serit { to { transform: translateX(-50%); } }
+    @media (prefers-reduced-motion: reduce) { .serit { animation: none; } }
+    .nav-kay::-webkit-scrollbar { display: none; } .nav-kay { scrollbar-width: none; }
+  </style>
 </head>
-<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col">
+<body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
   {% set nav = request.url.path %}
-  <header class="bg-white border-b sticky top-0 z-40 shadow-sm">
-    <div class="max-w-6xl mx-auto px-4 py-2 sm:py-0 sm:h-16 flex flex-wrap sm:flex-nowrap items-center justify-between gap-x-3 gap-y-1">
-      <a href="/" class="font-extrabold text-xl text-slate-900 whitespace-nowrap">
-        {{ firma().ad1 }} <span class="text-emerald-600">{{ firma().ad2 }}</span>
+  {% set F = firma() %}
+  {# üst bilgi şeridi (Ayarlar → Firma'dan değiştirilir) #}
+  <div class="bg-emerald-700 text-white text-xs overflow-hidden">
+    <div class="serit flex w-max whitespace-nowrap py-2">
+      {% for tekrar in (1, 2) %}<div class="flex items-center gap-8 px-4" {% if tekrar == 2 %}aria-hidden="true"{% endif %}>
+        {% for satir in F.serit_satirlari %}<span class="flex items-center gap-8"><span>{{ satir }}</span><span class="opacity-60">◆</span></span>{% endfor %}
+      </div>{% endfor %}
+    </div>
+  </div>
+  <header class="bg-white sticky top-0 z-40 shadow-sm">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex items-center gap-3 sm:gap-6">
+      <a href="/" class="font-extrabold text-2xl text-slate-900 whitespace-nowrap tracking-tight">
+        {{ F.ad1 }}{% if F.ad2 %} <span class="text-emerald-600">{{ F.ad2 }}</span>{% endif %}<span class="text-emerald-600">.</span>
       </a>
-      <nav class="flex items-center gap-1 sm:gap-2 text-sm whitespace-nowrap w-full sm:w-auto overflow-x-auto -mx-1 px-1">
-        <a href="/" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav in ('/', '/magaza') %}font-semibold text-emerald-700{% endif %}">Dolap tasarla</a>
-        <a href="/kabin/sifirdan" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/kabin/sifirdan') %}font-semibold text-emerald-700{% endif %}">Sıfırdan tasarla</a>
-        <a href="/koltuk" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/koltuk') %}font-semibold text-emerald-700{% endif %}">Koltuk tasarla</a>
+      <form action="/" method="get" class="hidden md:flex flex-1 max-w-2xl items-center bg-slate-100 rounded-full pl-4 pr-1 py-1" role="search">
+        <svg viewBox="0 0 24 24" class="w-4 h-4 text-slate-400 flex-none" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+        <input name="q" value="{{ request.query_params.get('q', '') }}" placeholder="Hangi dolabı arıyorsunuz?" aria-label="Kabin ara" class="flex-1 min-w-0 bg-transparent px-3 py-2 text-sm outline-none">
+        <button class="bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-full px-5 py-2">Ara</button>
+      </form>
+      <nav class="ml-auto flex items-center gap-1 sm:gap-2 text-sm whitespace-nowrap" aria-label="Hesap">
         {% if request.state.user %}{# yalnız yönetici oturumu açıkken: müşteri görmez #}
-        <a href="/titaniumcam/admin" class="px-3 py-2 rounded-lg hover:bg-slate-100 text-violet-700 font-medium">⚙️ Yönetim</a>
+        <a href="/titaniumcam/admin" class="hidden sm:inline-block px-3 py-2 rounded-lg hover:bg-slate-100 text-violet-700 font-medium">⚙️ Yönetim</a>
         {% endif %}
-        {% if stand_acik %}<a href="/stand" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/stand') %}font-semibold text-emerald-700{% endif %}">Stand tasarla</a>{% endif %}
         {% if cust %}
-          <a href="/magaza/siparislerim" class="px-3 py-2 rounded-lg hover:bg-slate-100 {% if nav.startswith('/magaza/siparis') %}font-semibold text-emerald-700{% endif %}">Siparişlerim</a>
-        {% endif %}
-        <a href="/magaza/sepet" class="relative px-3 py-2 rounded-lg hover:bg-slate-100">
-          🛒 Sepet
-          {% if cart_count %}<span class="absolute -top-1 -right-1 bg-emerald-600 text-white text-xs rounded-full w-5 h-5 flex items-center justify-center">{{ cart_count }}</span>{% endif %}
-        </a>
-        {% if cust %}
-          <span class="hidden sm:inline text-slate-400 mx-1">|</span>
-          <span class="hidden sm:inline text-slate-600">{{ cust.full_name or cust.username }}</span>
-          <a href="/magaza/cikis" class="px-3 py-2 rounded-lg text-slate-500 hover:bg-slate-100">Çıkış</a>
+        <a href="/magaza/siparislerim" class="px-2 sm:px-3 py-2 rounded-lg hover:bg-slate-100 font-medium {% if nav.startswith('/magaza/siparis') %}text-emerald-700{% endif %}" title="{{ cust.full_name or cust.username }}">
+          <span class="hidden sm:inline">Siparişlerim</span><span class="sm:hidden">📦</span></a>
+        <a href="/magaza/cikis" class="px-2 sm:px-3 py-2 rounded-lg text-slate-500 hover:bg-slate-100">Çıkış</a>
         {% else %}
-          <a href="/magaza/giris" class="px-3 py-2 rounded-lg hover:bg-slate-100">Giriş</a>
-          <a href="/magaza/kayit" class="px-3 py-2 rounded-lg bg-emerald-600 text-white hover:bg-emerald-700">Üye Ol</a>
+        <a href="/magaza/giris" class="px-2 sm:px-3 py-2 rounded-lg hover:bg-slate-100 font-medium flex items-center gap-1.5">
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="8" r="4"/><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7"/></svg><span class="hidden sm:inline">Hesabım</span></a>
+        <a href="/magaza/kayit" class="hidden sm:inline-block px-3 py-2 rounded-lg hover:bg-slate-100">Üye Ol</a>
         {% endif %}
+        <a href="/magaza/sepet" class="relative px-2 sm:px-3 py-2 rounded-lg hover:bg-slate-100 font-medium flex items-center gap-1.5">
+          <svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 4h2l2.4 11h10.2L20 7H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="17" cy="19.5" r="1.4"/></svg>
+          <span class="hidden sm:inline">Sepetim</span>
+          {% if cart_count %}<span class="absolute -top-0.5 -right-0.5 bg-emerald-600 text-white text-[11px] font-bold rounded-full min-w-[20px] h-5 px-1 flex items-center justify-center">{{ cart_count }}</span>{% endif %}
+        </a>
       </nav>
+    </div>
+    <div class="border-t">
+      <div class="nav-kay max-w-7xl mx-auto px-4 flex items-center gap-1 overflow-x-auto whitespace-nowrap text-[13px] font-semibold tracking-wide uppercase py-2">
+        <a href="/#kabinler" class="px-3 py-2 rounded-full {% if nav in ('/', '/magaza') %}bg-slate-100 text-slate-900{% else %}text-slate-600 hover:bg-slate-100{% endif %}">Kabinler</a>
+        {% for g in nav_gruplar %}<a href="/?grup={{ g|urlencode }}#kabinler" class="px-3 py-2 rounded-full text-slate-600 hover:bg-slate-100 uppercase">{{ g }}</a>{% endfor %}
+        <span class="flex-1"></span>
+        <a href="/magaza/sepet#ekparca" class="px-4 py-2 rounded-full border border-emerald-600 text-emerald-700 hover:bg-emerald-50 flex items-center gap-1.5">✂ Ölçülü parça kestir</a>
+        <a href="/koltuk" class="px-4 py-2 rounded-full border border-emerald-600 text-emerald-700 hover:bg-emerald-50 {% if nav.startswith('/koltuk') %}bg-emerald-50{% endif %}">Koltuk tasarla</a>
+        {% if stand_acik %}<a href="/stand" class="px-4 py-2 rounded-full border border-emerald-600 text-emerald-700 hover:bg-emerald-50">Stand tasarla</a>{% endif %}
+        <a href="/kabin/sifirdan" class="px-4 py-2 rounded-full bg-emerald-600 text-white hover:bg-emerald-700 shadow-sm flex items-center gap-1.5">◈ 3B dolap tasarla</a>
+      </div>
     </div>
   </header>
 
@@ -57,12 +87,28 @@
     {% endif %}
   </script>
   {% endif %}
-  <main class="flex-1 max-w-6xl w-full mx-auto px-4 py-6">
+  <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
     {% block content %}{% endblock %}
   </main>
 
-  <footer class="border-t bg-white text-center text-xs text-slate-400 py-4">
-    {{ firma().ad }} · Online Kabin Tasarım & Sipariş · {{ request.url.hostname }} · <a href="/gizlilik" class="underline">Gizlilik</a> · <a href="/kosullar" class="underline">Koşullar</a>
+  <footer class="bg-slate-900 text-slate-300 mt-10">
+    <div class="max-w-7xl mx-auto px-4 py-10 grid sm:grid-cols-2 lg:grid-cols-4 gap-8 text-sm">
+      <div>
+        <div class="font-extrabold text-xl text-white">{{ F.ad }}<span class="text-emerald-400">.</span></div>
+        <p class="mt-2 text-slate-400">Hazır kabin, 3B dolap tasarımı ve ölçüye kesim tek yerde. Tasarlayın, kesim özetini görün, siparişi verin; üretime biz alalım.</p>
+      </div>
+      <div><div class="font-semibold text-white mb-2">Tasarla</div>
+        <ul class="space-y-1.5"><li><a href="/#kabinler" class="hover:text-white">Hazır kabinler</a></li><li><a href="/kabin/sifirdan" class="hover:text-white">Sıfırdan tasarla</a></li>
+          <li><a href="/koltuk" class="hover:text-white">Koltuk tasarla</a></li><li><a href="/magaza/sepet#ekparca" class="hover:text-white">Ölçülü parça kestir</a></li></ul></div>
+      <div><div class="font-semibold text-white mb-2">Hesap</div>
+        <ul class="space-y-1.5"><li><a href="/magaza/sepet" class="hover:text-white">Sepetim</a></li><li><a href="/kabin" class="hover:text-white">Kayıtlı dolaplarım</a></li>
+          {% if cust %}<li><a href="/magaza/siparislerim" class="hover:text-white">Siparişlerim</a></li>{% else %}<li><a href="/magaza/giris" class="hover:text-white">Giriş yap</a></li><li><a href="/magaza/kayit" class="hover:text-white">Üye ol</a></li>{% endif %}</ul></div>
+      <div><div class="font-semibold text-white mb-2">İletişim</div>
+        <ul class="space-y-1.5">{% if F.telefon %}<li><a href="tel:{{ F.telefon|replace(' ', '') }}" class="hover:text-white">📞 {{ F.telefon }}</a></li>{% endif %}
+          <li class="text-slate-400">{{ request.url.hostname }}</li>
+          <li><a href="/gizlilik" class="hover:text-white">Gizlilik</a> · <a href="/kosullar" class="hover:text-white">Koşullar</a></li></ul></div>
+    </div>
+    <div class="border-t border-slate-800 text-center text-xs text-slate-500 py-4">{{ F.ad }} · Online Kabin Tasarım &amp; Sipariş</div>
   </footer>
 </body>
 </html>

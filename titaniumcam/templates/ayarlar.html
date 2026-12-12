@@ -9,10 +9,13 @@
 
 <form method="post" action="/titaniumcam/ayarlar/firma" class="bg-white rounded-xl shadow p-5 mb-6">
   <h2 class="font-semibold text-lg mb-1">Firma</h2>
-  <p class="text-sm text-slate-500 mb-3">Mağazanın, yönetim panelinin ve giriş sayfasının üstünde görünen ad.</p>
-  <div class="flex flex-col sm:flex-row gap-2 max-w-xl">
-    <input name="ad" value="{{ firma().ad }}" required maxlength="60" class="border rounded-lg px-3 py-2 flex-1">
-    <button class="bg-blue-600 text-white rounded-lg px-5 py-2">Kaydet</button>
+  <p class="text-sm text-slate-500 mb-3">Mağazanın, yönetim panelinin ve giriş sayfasının üstünde görünen ad; mağazanın üst bilgi şeridi ve telefon.</p>
+  <div class="grid sm:grid-cols-2 gap-3 max-w-2xl text-sm">
+    <label>Firma adı<input name="ad" value="{{ firma().ad }}" required maxlength="60" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+    <label>Telefon <span class="text-slate-400">(alt bilgide ve şeritte görünür)</span><input name="telefon" value="{{ firma().telefon }}" maxlength="30" placeholder="0 (5xx) xxx xx xx" class="mt-1 border rounded-lg px-3 py-2 w-full"></label>
+    <label class="sm:col-span-2">Üst bilgi şeridi <span class="text-slate-400">(her satır bir duyuru; en çok 6)</span>
+      <textarea name="serit" rows="4" class="mt-1 border rounded-lg px-3 py-2 w-full">{{ firma().serit }}</textarea></label>
+    <div><button class="bg-blue-600 text-white rounded-lg px-5 py-2">Kaydet</button></div>
   </div>
 </form>
 
