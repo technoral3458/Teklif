@@ -11,7 +11,7 @@
 <style>
   html, body { height: 100%; overflow: hidden; }
   body { overscroll-behavior: none; }
-  #uyg { display: grid; height: 100%; grid-template-rows: 48px 1fr 34px; grid-template-columns: 200px 1fr 300px;
+  #uyg { display: grid; height: 100%; grid-template-rows: 48px 1fr 34px; grid-template-columns: 200px 1fr 340px;
          grid-template-areas: "ust ust ust" "sol orta sag" "alt alt alt"; }
   #ust { grid-area: ust; } #sol { grid-area: sol; } #orta { grid-area: orta; } #sag { grid-area: sag; } #alt { grid-area: alt; }
   #orta { display: grid; grid-template-columns: 1fr 1fr; min-width: 0; min-height: 0; }
@@ -29,8 +29,37 @@
   .kart { border: 2px solid #e2e8f0; border-radius: 10px; padding: 6px; text-align: center; font-size: 12px; background: #fff; cursor: pointer; }
   .kart.sec { border-color: #10b981; background: #ecfdf5; } .kart.kapali { opacity: .4; cursor: not-allowed; }
   .kart svg { width: 100%; height: 44px; }
-  .alan { display: block; font-size: 12px; color: #475569; }
-  .alan input, .alan select, .alan textarea { display: block; width: 100%; border: 1px solid #cbd5e1; border-radius: 6px; padding: 4px 6px; font-size: 13px; color: #0f172a; background: #fff; }
+  .alan { display: block; font-size: 12px; font-weight: 500; color: #475569; }
+  .alan input, .alan select, .alan textarea { display: block; width: 100%; margin-top: 3px; border: 1px solid #cbd5e1; border-radius: 8px; padding: 6px 8px; font-size: 14px; font-weight: 400; color: #0f172a; background: #fff; transition: border-color .12s, box-shadow .12s; }
+  .alan input[type=number] { text-align: right; font-variant-numeric: tabular-nums; }
+  .alan input:focus, .alan select:focus, .alan textarea:focus { outline: none; border-color: #059669; box-shadow: 0 0 0 3px rgba(5,150,105,.18); }
+  /* aç / kapa satırı */
+  .kutu { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: #334155; border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 8px; background: #fff; cursor: pointer; }
+  .kutu input { appearance: none; -webkit-appearance: none; flex: none; width: 34px; height: 20px; border-radius: 999px; background: #cbd5e1; position: relative; cursor: pointer; transition: background .15s; }
+  .kutu input::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px #0003; transition: transform .15s; }
+  .kutu input:checked { background: #059669; } .kutu input:checked::after { transform: translateX(14px); }
+  .kutu input:focus-visible { outline: 2px solid #0f172a; outline-offset: 2px; }
+  /* sağ panel */
+  #sag { display: flex; flex-direction: column; min-height: 0; background: #fff; }
+  #sagSekme { display: flex; border-bottom: 1px solid #e2e8f0; flex: none; }
+  #sagSekme button { flex: 1; padding: 11px 6px; font-size: 13px; font-weight: 600; color: #64748b; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+  #sagSekme button:hover { color: #0f172a; } #sagSekme button.aktif { color: #047857; border-bottom-color: #059669; }
+  #parcalar { flex: 1; min-height: 0; overflow-y: auto; }
+  #ozellikPanel:not(.hidden) { display: flex; flex-direction: column; flex: 1; min-height: 0; }
+  .pnav { display: flex; gap: 4px; padding: 8px 10px; overflow-x: auto; flex: none; border-bottom: 1px solid #f1f5f9; }
+  .pnav button { flex: none; padding: 5px 10px; font-size: 12.5px; font-weight: 600; border-radius: 999px; color: #475569; background: #f1f5f9; }
+  .pnav button:hover { background: #e2e8f0; } .pnav button.aktif { background: #0f172a; color: #fff; }
+  .pg { font-size: 11px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: #64748b; margin: 16px 0 8px; padding-bottom: 5px; border-bottom: 1px solid #e2e8f0; }
+  .pg:first-child { margin-top: 12px; }
+  #panelAlan details summary { cursor: pointer; font-size: 12px; font-weight: 600; color: #475569; padding: 4px 0; }
+  .prow { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 6px 8px; border-radius: 8px; cursor: pointer; border-left: 3px solid transparent; }
+  .prow:hover { background: #f1f5f9; } .prow.sec { background: #d1fae5; border-left-color: #059669; }
+  .prow .olc { color: #64748b; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .prow input { accent-color: #059669; width: 15px; height: 15px; flex: none; }
+  .psec { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 6px; background: #0f172a; color: #fff; font-size: 13px; font-weight: 600; border-radius: 10px; padding: 7px 8px 7px 12px; margin-bottom: 6px; }
+  .psec button { flex: none; font-size: 12px; font-weight: 600; padding: 4px 9px; border-radius: 6px; background: #ffffff1f; }
+  .psec button:hover { background: #ffffff38; } .psec button.kirmizi { color: #fca5a5; }
+  @media (min-width: 1024px) { #uyg.sagKapali { grid-template-columns: 200px 1fr 0; } #uyg.sagKapali #sag { display: none; } }
   .sekme { padding: 4px 8px; font-size: 12px; border-radius: 6px; } .sekme.aktif { background: #0f172a; color: #fff; }
   dialog { border-radius: 14px; padding: 0; max-width: min(860px, 96vw); width: 100%; }
   dialog::backdrop { background: #0f172a66; }
@@ -41,7 +70,7 @@
     #uyg { grid-template-columns: 1fr; grid-template-rows: 48px 1fr 34px; grid-template-areas: "ust" "orta" "alt"; }
     #orta { grid-template-columns: 1fr; } #orta:not(.tek3b) #v3 { display: none; } #orta.tek3b #v2 { display: none; }
     #sol, #sag { position: fixed; left: 0; right: 0; bottom: 34px; max-height: 58vh; z-index: 40; background: #fff;
-                 border-top: 1px solid #e2e8f0; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px #0002; transform: translateY(110%); transition: transform .2s; }
+                 border-top: 1px solid #e2e8f0; border-radius: 14px 14px 0 0; box-shadow: 0 -8px 24px #0002; transform: translateY(calc(100% + 48px)); transition: transform .2s; overflow: hidden; }
     #sol.acik, #sag.acik { transform: none; }
     .ac-kapa { display: inline-flex; }
     .masaustu { display: none !important; }
@@ -77,6 +106,7 @@
     <div class="flex lg:hidden rounded overflow-hidden border border-slate-600 text-xs flex-none">
       <button class="sekme" data-gor="2b">2B</button><button class="sekme" data-gor="3b">3B</button>
     </div>
+    <button id="panelDugme" class="hidden lg:block px-2 py-1 rounded hover:bg-slate-700 text-sm whitespace-nowrap" title="Sağ paneli gizle / göster (çizime yer aç)" aria-pressed="true">▤ Panel</button>
     {% if rol == 'musteri' %}
     <button id="sepetBtn" class="bg-emerald-600 hover:bg-emerald-500 rounded px-2 sm:px-3 py-1 text-sm font-semibold whitespace-nowrap flex-none" title="Sepete ekle">🛒<span class="hidden sm:inline"> Sepete ekle</span></button>
     {% elif t.model_id %}
@@ -114,10 +144,11 @@
   </main>
 
   <!-- Sağ: parçalar / kabin özellikleri -->
-  <aside id="sag" class="border-l overflow-y-auto">
-    <div class="flex justify-between items-center ac-kapa px-3 pt-2"><b class="text-sm" id="sagBaslik">Parçalar</b><button class="px-2" data-kapat="sag">✕</button></div>
+  <aside id="sag" class="border-l">
+    <div class="flex justify-between items-center ac-kapa px-3 pt-2"><b class="text-sm text-slate-400" id="sagBaslik">Parçalar</b><button class="px-2" data-kapat="sag">✕</button></div>
+    <div id="sagSekme" role="tablist"><button type="button" data-sag="parca" class="aktif">Parçalar</button><button type="button" data-sag="ozellik">Kabin özellikleri</button></div>
     <div id="parcalar" class="p-2"></div>
-    <div id="ozellikPanel" class="hidden p-3"></div>
+    <div id="ozellikPanel" class="hidden"></div>
   </aside>
 
   <!-- Alt: durum çubuğu -->
@@ -234,14 +265,17 @@ function parcaListesi() {
   const pid = p => p.tur === 'govde' ? {sol: 'side.left', sag: 'side.right', ust: 'panel.top', alt: 'panel.bottom'}[p.id.slice(6)]
     : v.parcalar3b.find(q => q.eleman === p.id)?.id;
   let h = '';
+  const secili = [...S.secParca];
+  if (secili.length) h += `<div class="psec"><span class="flex-1 truncate">${secili.length === 1 ? K.esc((v.parcalar2b.find(p => p.id === secili[0]) || {}).ad || 'Parça') : secili.length + ' parça seçili'}</span>
+    ${secili.length === 1 ? '<button type="button" data-pk="duzenle">Düzenle</button>' : ''}<button type="button" data-pk="parca">Malzeme</button><button type="button" data-pk="sil" class="kirmizi">Sil</button></div>`;
   for (const [tur, ps] of Object.entries(gruplar)) {
-    h += `<div class="bolum flex items-center gap-1"><span class="renk" style="background:${K.RENK[tur] || '#ddd'}"></span>${K.esc(K.AD[tur] || tur)} (${ps.length})</div>`;
+    h += `<div class="bolum flex items-center gap-1.5 px-2"><span class="renk" style="background:${K.RENK[tur] || '#ddd'}"></span>${K.esc(K.AD[tur] || tur)} <span class="font-normal text-slate-400">${ps.length}</span></div>`;
     for (const p of ps) {
       const r = satir.get(pid(p));
       const olc = r ? `${K.sayi(r.boy)} × ${K.sayi(r.en)} × ${K.sayi(r.kalinlik)}` : '';
-      h += `<div class="flex items-center gap-1 text-xs rounded px-1 py-1 cursor-pointer ${S.secParca.has(p.id) ? 'bg-emerald-100' : 'hover:bg-slate-100'}" data-pid="${K.esc(p.id)}">
-        <input type="checkbox" title="Görünür" ${S.gizli.has(p.id) ? '' : 'checked'} data-gizle="${K.esc(p.id)}">
-        <span class="flex-1 truncate">${K.esc(p.ad)}</span><span class="text-slate-500 whitespace-nowrap">${olc}</span></div>`;
+      h += `<div class="prow ${S.secParca.has(p.id) ? 'sec' : ''}" data-pid="${K.esc(p.id)}">
+        <input type="checkbox" title="Çizimde göster / gizle" aria-label="Göster" ${S.gizli.has(p.id) ? '' : 'checked'} data-gizle="${K.esc(p.id)}">
+        <span class="flex-1 truncate">${K.esc(p.ad)}</span><span class="olc">${olc}</span></div>`;
     }
   }
   if (ROL === 'yonetici' && v.fiyat && v.fiyat.kalemler) {
@@ -254,6 +288,8 @@ function parcaListesi() {
   $('parcalar').innerHTML = h;
 }
 $('parcalar').addEventListener('click', e => {
+  const pk = e.target.closest('[data-pk]');
+  if (pk) { pk.dataset.pk === 'duzenle' ? duzenle([...S.secParca][0]) : komut(pk.dataset.pk); return; }
   const g = e.target.closest('[data-gizle]');
   if (g) { const id = g.dataset.gizle; g.checked ? S.gizli.delete(id) : S.gizli.add(id); ciz(); return; }
   const r = e.target.closest('[data-pid]');
@@ -460,7 +496,7 @@ function pencere(baslik, govde, tamam, {genis = false, onizle = null} = {}) {
 const sec = (ad, secenekler, deger, etiket, ek = '') => `<label class="alan">${etiket}<select name="${ad}" ${ek}>${secenekler.map(([v, l]) => `<option value="${K.esc(v)}" ${String(v) === String(deger) ? 'selected' : ''}>${K.esc(l)}</option>`).join('')}</select></label>`;
 const say = (ad, deger, etiket, ek = '') => `<label class="alan">${etiket}<input type="number" step="0.5" name="${ad}" value="${deger}" ${ek}></label>`;
 const yaz = (ad, deger, etiket, ek = '') => `<label class="alan">${etiket}<input name="${ad}" value="${K.esc(deger)}" ${ek}></label>`;
-const kutu = (ad, deger, etiket) => `<label class="flex items-center gap-2 text-sm"><input type="checkbox" name="${ad}" ${deger ? 'checked' : ''}> ${etiket}</label>`;
+const kutu = (ad, deger, etiket) => `<label class="kutu"><span>${etiket}</span><input type="checkbox" name="${ad}" ${deger ? 'checked' : ''}></label>`;
 const malzemeler = () => BILGI.malzemeler.map(m => [m.kod, m.ad]);
 const bantlar = () => [['', 'Yok'], ...BILGI.bantlar.map(b => [b.kod, b.ad])];
 function kartlar(ad, liste, deger) {    // [deger, etiket, svg, kapali?]
@@ -774,13 +810,17 @@ function parcaPenceresi() {
 }
 
 // ── kabin özellikleri paneli (canlı, 300 ms) ───────────────────────────
-const SEKMELER = [
-  ['Genel', ['boy', 'en', 'derinlik', 'adet', 'aciklama', 'kabinno', 'ayaktipi', 'ayakyuksekligi', 'baza.on', 'baza.arka', 'baza.on_geriye', 'baza.arka_geriye']],
-  ['Gövde', ['paneller.sol', 'paneller.sag', 'paneller.ust', 'paneller.alt', 'solust', 'sagust', 'solalt', 'sagalt', 'govde.malzeme', 'govde.kalinlik', 'govde.bant_on', 'oto_bant', 'oto_bant_arka']],
-  ['Bağlantı', ['baglanti_kodu', 'baglanti_sablonu', 'donanim', 'mentesesiz']],
-  ['Boşluk', ['k_soldanbosluk', 'k_sagdanbosluk', 'k_usttenbosluk', 'k_alttanbosluk', 'yanyanakapakarasi', 'ustustekapakarasi', 'icten_kapak_boslugu', 'k_tacaltibosluk', 'cakarkbosluk', 'garkgirmepayi']],
-  ['Kapama', ['yan_kapama.sol', 'yan_kapama.sag', 'yan_kapama.zemine', 'yan_kapama.tavana', 'yan_kapama.tavan', 'yan_kapama.on_tasma', 'yan_kapama.arka_tasma', 'yan_kapama.ust_tasma', 'yan_kapama.malzeme', 'yan_kapama.bant_on', 'yan_kapama.bol', 'yan_kapama.bol_yukseklik',
-              'dolgu.ust', 'dolgu.ust_konum', 'dolgu.ust_boyut', 'dolgu.sol', 'dolgu.sag', 'dolgu.yan_boyut', 'dolgu.braket', 'dolgu.malzeme']],
+const SEKMELER = [                      // [sekme, [[grup başlığı, alanlar], …]]
+  ['Genel', [['Ölçüler (mm)', ['boy', 'en', 'derinlik', 'adet']], ['Tanım', ['aciklama', 'kabinno']],
+             ['Ayak ve baza', ['ayaktipi', 'ayakyuksekligi', 'baza.on', 'baza.arka', 'baza.on_geriye', 'baza.arka_geriye']]]],
+  ['Gövde', [['Üst ve alt birleşimi', ['solust', 'sagust', 'solalt', 'sagalt']],
+             ['Gövde panelleri', ['paneller.sol', 'paneller.sag', 'paneller.ust', 'paneller.alt']],
+             ['Malzeme ve bant', ['govde.malzeme', 'govde.kalinlik', 'govde.bant_on', 'oto_bant', 'oto_bant_arka']]]],
+  ['Bağlantı', [['Bağlantı elemanları', ['baglanti_kodu', 'baglanti_sablonu', 'donanim', 'mentesesiz']]]],
+  ['Boşluk', [['Kapak boşlukları (mm)', ['k_soldanbosluk', 'k_sagdanbosluk', 'k_usttenbosluk', 'k_alttanbosluk', 'yanyanakapakarasi', 'ustustekapakarasi', 'icten_kapak_boslugu', 'k_tacaltibosluk']],
+              ['Arkalık (mm)', ['cakarkbosluk', 'garkgirmepayi']]]],
+  ['Kapama', [['Yan kapama', ['yan_kapama.sol', 'yan_kapama.sag', 'yan_kapama.zemine', 'yan_kapama.tavana', 'yan_kapama.tavan', 'yan_kapama.on_tasma', 'yan_kapama.arka_tasma', 'yan_kapama.ust_tasma', 'yan_kapama.malzeme', 'yan_kapama.bant_on', 'yan_kapama.bol', 'yan_kapama.bol_yukseklik']],
+              ['Dolgu', ['dolgu.ust', 'dolgu.ust_konum', 'dolgu.ust_boyut', 'dolgu.sol', 'dolgu.sag', 'dolgu.yan_boyut', 'dolgu.braket', 'dolgu.malzeme']]]],
 ];
 const ETIKET = {
   boy: 'Boy', en: 'En', derinlik: 'Derinlik', adet: 'Adet', aciklama: 'Açıklama', kabinno: 'Kabin no', ayakyuksekligi: 'Yükseklik',
@@ -804,6 +844,7 @@ function alanHtml(a, d) {
   if (a === 'ayaktipi') return `<div class="col-span-2"><div class="alan">Ayak / Baza</div>${kartlar(a, [['YOK', 'Yok', SV.yok], ['AYAK', 'Ayak', SV.ayak], ['BAZA', 'Baza', SV.baza]], d)}</div>`;
   if (['solust', 'sagust', 'solalt', 'sagalt'].includes(a)) return `<div><div class="alan">${e}</div>${kartlar(a, [['IC', 'İç', SV.ic], ['DIS', 'Dış', SV.dis]], d).replace('grid-cols-3', 'grid-cols-2')}</div>`;
   if (typeof d === 'boolean') return kutu(a, d, e);
+  if (a === 'aciklama') return `<div class="col-span-2">${yaz(a, d, e)}</div>`;
   if (a.endsWith('malzeme')) return sec(a, malzemeler(), d, e);
   if (a.endsWith('bant_on') || a === 'oto_bant') return sec(a, bantlar(), d, e);
   if (a === 'baglanti_kodu') return sec(a, [['', 'Tablodan'], ...BILGI.baglantilar.map(b => [b.kod, b.kod + ' ' + b.ad])], d, e);
@@ -815,21 +856,45 @@ function alanHtml(a, d) {
   }
   return yaz(a, d, e);
 }
+// üst / alt tablanın yanlarla birleşimi: iki köşeyi birlikte ayarlar (köşe köşe ayar altta)
+const ALTSV = s => s.replace('<svg viewBox="0 0 60 44">', '<svg viewBox="0 0 60 44"><g transform="translate(0,48) scale(1,-1)">').replace('</svg>', '</g></svg>');
+function birlesimHtml(alanlar, d) {
+  const cift = (ad, a, b, ic, dis) => alanlar.includes(a) && alanlar.includes(b) ? `<div class="col-span-2"><div class="alan mb-1">${ad}</div>
+    <div class="grid grid-cols-2 gap-2" data-cift="${a},${b}"><div class="kart" data-deger="IC">${ic[1]}<div>${ic[0]}</div></div><div class="kart" data-deger="DIS">${dis[1]}<div>${dis[0]}</div></div></div></div>` : '';
+  return cift('Üst tabla', 'solust', 'sagust', ['Yanların arasında', SV.ic], ['Yanların üstüne biner', SV.dis])
+    + cift('Alt tabla', 'solalt', 'sagalt', ['Yanların arasında', ALTSV(SV.ic)], ['Yanların altına biner', ALTSV(SV.dis)])
+    + `<details class="col-span-2"><summary>Köşeleri ayrı ayrı ayarla</summary><div class="grid grid-cols-2 gap-2 mt-2">${alanlar.map(a => alanHtml(a, d[a])).join('')}</div></details>`;
+}
+function ciftGuncelle() {
+  const alan = $('panelAlan'); if (!alan) return;
+  alan.querySelectorAll('[data-kartlar]').forEach(g => { const v = g.querySelector('input[type=hidden]').value; g.querySelectorAll('.kart').forEach(x => x.classList.toggle('sec', x.dataset.deger === v)); });
+  alan.querySelectorAll('[data-cift]').forEach(g => {
+    const vs = g.dataset.cift.split(',').map(a => alan.querySelector(`input[name="${a}"]`).value);
+    g.querySelectorAll('.kart').forEach(x => x.classList.toggle('sec', vs.every(v => v === x.dataset.deger)));
+  });
+}
+function sagSekme(ad) {
+  document.querySelectorAll('#sagSekme button').forEach(b => b.classList.toggle('aktif', b.dataset.sag === ad));
+  $('sagBaslik').textContent = ad === 'ozellik' ? 'Kabin özellikleri' : 'Parçalar';
+}
+function panelGoster() { $('uyg').classList.remove('sagKapali'); $('panelDugme').setAttribute('aria-pressed', 'true'); setTimeout(() => k3 && k3.boyut(), 50); }
 function ozellikAc() {
   S.panel = true;
   istek('/panel/ac', {});
-  $('parcalar').classList.add('hidden'); $('ozellikPanel').classList.remove('hidden'); $('sagBaslik').textContent = 'Kabin özellikleri';
-  $('sag').classList.add('acik'); $('sol').classList.remove('acik');
+  $('parcalar').classList.add('hidden'); $('ozellikPanel').classList.remove('hidden'); sagSekme('ozellik');
+  $('sag').classList.add('acik'); $('sol').classList.remove('acik'); panelGoster();
   panelCiz();
 }
 function panelCiz() {
   const d = S.v.ozellik;
-  const sek = SEKMELER.map(([ad, alanlar]) => [ad, alanlar.filter(a => IZIN.has(a) && a in d)]).filter(s => s[1].length);
+  const sek = SEKMELER.map(([ad, gruplar]) => [ad, gruplar.map(([g, alanlar]) => [g, alanlar.filter(a => IZIN.has(a) && a in d)]).filter(g => g[1].length)]).filter(s => s[1].length);
   aktifSekme = Math.min(aktifSekme, sek.length - 1);
   $('ozellikPanel').innerHTML = `
-    <div class="flex flex-wrap gap-1 mb-3">${sek.map(([ad], i) => `<button class="sekme border ${i === aktifSekme ? 'aktif' : ''}" data-sekme="${i}">${ad}</button>`).join('')}</div>
-    <div id="panelAlan" class="grid grid-cols-2 gap-2">${sek[aktifSekme][1].map(a => alanHtml(a, d[a])).join('')}</div>
-    <div class="flex gap-2 mt-4"><button class="flex-1 border rounded-lg py-2" id="panelIptal">İptal</button><button class="flex-1 bg-emerald-600 text-white rounded-lg py-2" id="panelTamam">Tamam</button></div>`;
+    <div class="pnav">${sek.map(([ad], i) => `<button type="button" class="${i === aktifSekme ? 'aktif' : ''}" data-sekme="${i}">${ad}</button>`).join('')}</div>
+    <div id="panelAlan" class="flex-1 min-h-0 overflow-y-auto px-3 pb-4">${sek[aktifSekme][1].map(([g, alanlar]) =>
+      `<div class="pg">${g}</div><div class="grid grid-cols-2 gap-x-2 gap-y-2.5">${g === 'Üst ve alt birleşimi' ? birlesimHtml(alanlar, d) : alanlar.map(a => alanHtml(a, d[a])).join('')}</div>`).join('')}</div>
+    <div class="flex gap-2 p-3 border-t bg-slate-50 flex-none"><button type="button" class="flex-1 border border-slate-300 bg-white rounded-lg py-2 text-sm font-semibold" id="panelIptal">Vazgeç</button><button type="button" class="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg py-2 text-sm font-semibold" id="panelTamam">Tamam</button></div>`;
+  ciftGuncelle();
 }
 function panelDegerleri(d) {     // canlı cevaptan sonra alanları yenile (odaktakine dokunma)
   const alan = $('panelAlan'); if (!alan) return;
@@ -837,22 +902,27 @@ function panelDegerleri(d) {     // canlı cevaptan sonra alanları yenile (odak
     if (i === document.activeElement || !(i.name in d)) return;
     if (i.type === 'checkbox') i.checked = !!d[i.name]; else i.value = d[i.name];
   });
+  ciftGuncelle();
 }
 let panelZam = null;
 $('ozellikPanel').addEventListener('click', async e => {
   const s = e.target.closest('[data-sekme]');
   if (s) { aktifSekme = +s.dataset.sekme; panelCiz(); return; }
+  const c = e.target.closest('[data-cift] .kart');
+  if (c) {
+    for (const a of c.parentNode.dataset.cift.split(',')) $('panelAlan').querySelector(`input[name="${a}"]`).value = c.dataset.deger;
+    ciftGuncelle(); panelTetik(); return;
+  }
   const k = e.target.closest('.kart');
   if (k) {
     const g = k.closest('[data-kartlar]');
-    g.querySelectorAll('.kart').forEach(x => x.classList.remove('sec')); k.classList.add('sec');
-    g.querySelector('input[type=hidden]').value = k.dataset.deger; panelTetik(); return;
+    g.querySelector('input[type=hidden]').value = k.dataset.deger; ciftGuncelle(); panelTetik(); return;
   }
   if (e.target.id === 'panelTamam' || e.target.id === 'panelIptal') {
     clearTimeout(panelZam);
     const v = await istek('/panel/' + (e.target.id === 'panelTamam' ? 'tamam' : 'iptal'), {});
     S.panel = false;
-    $('ozellikPanel').classList.add('hidden'); $('parcalar').classList.remove('hidden'); $('sagBaslik').textContent = 'Parçalar';
+    $('ozellikPanel').classList.add('hidden'); $('parcalar').classList.remove('hidden'); sagSekme('parca');
     if (v) uygula(v);
   }
 });
@@ -864,6 +934,17 @@ function panelTetik() {
     await islem({tip: 'ozellik', alanlar: f}, {panel: true});
   }, 300);
 }
+$('sagSekme').addEventListener('click', e => {
+  const b = e.target.closest('[data-sag]'); if (!b) return;
+  if (b.dataset.sag === 'ozellik') { if (!S.panel) ozellikAc(); }
+  else if (S.panel) $('panelTamam').click();            // Parçalar'a dönmek = Tamam (tek geri alma adımı)
+});
+$('panelDugme').addEventListener('click', () => {
+  const kapali = $('uyg').classList.toggle('sagKapali');
+  $('panelDugme').setAttribute('aria-pressed', String(!kapali));
+  if (kapali && S.panel) $('panelTamam').click();
+  setTimeout(() => k3 && k3.boyut(), 50);
+});
 $('ozellikPanel').addEventListener('input', e => { if (e.target.closest('#panelAlan')) panelTetik(); });
 $('ozellikPanel').addEventListener('change', e => { if (e.target.closest('#panelAlan')) panelTetik(); });
 
