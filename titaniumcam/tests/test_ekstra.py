@@ -206,26 +206,44 @@ def test_olcuye_kesim_bantlari(o):
 
 def test_cekmece_ayari(o):
     """Yöneticinin çekmece ayarı müşterinin çekmece işlemlerine uygulanır; müşteri kasa alanlarını kendi belirleyemez."""
-    from routers.kabin import cekmece_ayar, cekmece_islemi
+    from routers.kabin import cekmece_ayar, cekmece_islemi, cekmece_islemleri
     a = o["admin"]
     assert cekmece_ayar() == {"kasa_malzeme": "", "ic_acik": True, "ic_yan_bosluk": 0.0}
-    ekle = {"tip": "ekle", "tur": "cekmece", "adet": 3, "secenek": {"raytipi": "R1", "ic": True, "kasa_kalinlik": 3, "kasa_malzeme": "X"}}
-    # ayar yokken: şablon değeri kalır, müşterinin gönderdiği kasa alanları atılır
-    assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1", "ic": True}
+    ekle = {"tip": "ekle", "tur": "cekmece", "adet": 3, "secenek": {"raytipi": "R1", "ic": True, "kasa_kalinlik": 3, "kasa_malzeme": "X",
+                                                                    "kasa_bosluk_sol": 45}}
+    # ayar yokken: şablon değeri kalır, müşterinin gönderdiği kasa alanları atılır; kapama seçilmediyse iki yan da 0
+    assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1", "ic": True, "kasa_bosluk_sol": 0, "kasa_bosluk_sag": 0}
     assert cekmece_islemi(ekle, "yonetici") is ekle                       # yönetici editörü kendi değerini yollar
+    # yan kapama: seçilen yanda kasa pay kadar daralır (pay girilmemişse 18 mm)
+    kap = lambda yan: cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": True, "kapama": yan}}, "musteri")["secenek"]  # noqa: E731
+    assert (kap("sol")["kasa_bosluk_sol"], kap("sol")["kasa_bosluk_sag"]) == (18.0, 0) and "kapama" not in kap("sol")
+    assert (kap("sag")["kasa_bosluk_sol"], kap("sag")["kasa_bosluk_sag"]) == (0, 18.0)
+    assert (kap("iki")["kasa_bosluk_sol"], kap("iki")["kasa_bosluk_sag"]) == (18.0, 18.0)
+    # dış çekmecede kapama yok sayılır
+    assert cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": False, "kapama": "iki"}}, "musteri")["secenek"] == {"raytipi": "R1", "ic": False}
 
     r = a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": "YOK18"}, follow_redirects=False)
     assert "tanımlarda+yok" in unquote(r.headers["location"]) and cekmece_ayar()["kasa_malzeme"] == ""
     a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": "MDF18", "ic_yan_bosluk": "12,5", "ic_acik": "1"}, follow_redirects=False)
     assert cekmece_ayar() == {"kasa_malzeme": "MDF18", "ic_acik": True, "ic_yan_bosluk": 12.5}
-    assert cekmece_islemi(ekle, "musteri")["secenek"] == {"raytipi": "R1", "ic": True, "kasa_malzeme": "MDF18",
-                                                         "kasa_bosluk_sol": 12.5, "kasa_bosluk_sag": 12.5}
+    assert kap("sag") == {"raytipi": "R1", "ic": True, "kasa_malzeme": "MDF18", "kasa_bosluk_sol": 0, "kasa_bosluk_sag": 12.5}
     duz = {"tip": "grup_duzenle", "id": "c1", "secenek": {"raytipi": "R1", "ic": False}}
     assert cekmece_islemi(duz, "musteri")["secenek"] == {"raytipi": "R1", "ic": False, "kasa_malzeme": "MDF18"}
     # ray sorgusuna malzeme eklenmez; kapak düzenleme ve başka işlemler değişmez
     assert cekmece_islemi({"tip": "ray_kontrol", "sablon": "S", "secenek": {"ic": True}}, "musteri")["secenek"] == {"ic": True}
     kapak = {"tip": "grup_duzenle", "id": "k1", "secenek": {"tip": "DISTAN"}}
     assert cekmece_islemi(kapak, "musteri") is kapak and cekmece_islemi({"tip": "goster"}, "musteri") == {"tip": "goster"}
+
+    # kulpsuz çekmecede önler arası boşluk: ayrı özellik işlemine çevrilir, izin yalnız o işlem için eklenir
+    isl, ek = cekmece_islemleri([{**duz, "ara": "12,5"}, {"tip": "goster"}], "musteri")
+    assert isl[0] == {"tip": "ozellik", "alanlar": {"ustustekapakarasi": 12.5}} and "ara" not in isl[1] and isl[1]["id"] == "c1"
+    assert ek == {"ustustekapakarasi"} and isl[2] == {"tip": "goster"}
+    for kotu in (41, -1, "x"):
+        isl, ek = cekmece_islemleri([{**duz, "ara": kotu}], "musteri")
+        assert len(isl) == 1 and "ara" not in isl[0] and not ek
+    # çekmece dışı işlemde "ara" hiçbir şey yapmaz; yöneticide dokunulmaz
+    assert cekmece_islemleri([{**kapak, "ara": 10}], "musteri") == ([{**kapak, "ara": 10}], set())
+    assert cekmece_islemleri([{**duz, "ara": 10}], "yonetici") == ([{**duz, "ara": 10}], set())
 
     # iç çekmece müşteriye kapatılırsa seçenek atılır
     a.post("/titaniumcam/kabin/modeller/cekmece-ayar", data={"kasa_malzeme": ""}, follow_redirects=False)

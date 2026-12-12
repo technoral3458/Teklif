@@ -139,11 +139,12 @@
           <option value="">Şablondaki gibi</option>
           {% for m in kasa_malzemeler %}<option value="{{ m.kod }}" {{ 'selected' if cekmece_ayar.kasa_malzeme == m.kod }}>{{ m.ad }}{% if m.kalinlik %} · {{ '%g'|format(m.kalinlik) }} mm{% endif %}</option>{% endfor %}
         </select></label>
-      <label class="block">İç çekmecede yan boşluk (mm)
-        <input name="ic_yan_bosluk" inputmode="decimal" value="{{ '%g'|format(cekmece_ayar.ic_yan_bosluk) if cekmece_ayar.ic_yan_bosluk else '' }}" placeholder="motor değeri" class="mt-1 border rounded-lg px-2 py-2 w-full"></label>
+      <label class="block">İç çekmecede yan kapama payı (mm)
+        <input name="ic_yan_bosluk" inputmode="decimal" value="{{ '%g'|format(cekmece_ayar.ic_yan_bosluk) if cekmece_ayar.ic_yan_bosluk else '' }}" placeholder="18" class="mt-1 border rounded-lg px-2 py-2 w-full"></label>
       <label class="flex items-center gap-2 pb-2"><input type="checkbox" name="ic_acik" value="1" {{ 'checked' if cekmece_ayar.ic_acik }} class="w-4 h-4"> Müşteri iç çekmece (kapak arkasında) seçebilsin</label>
     </div>
-    <p class="text-xs text-slate-400 mt-2">Yan boşluk: iç çekmecenin kasası menteşeye ve kapağa çarpmasın diye iki yanda bırakılan pay. Boşluğu kapatan dolgu parçası ayrıca üretilmez.</p>
+    <p class="text-xs text-slate-400 mt-2">Yan kapama payı: müşteri iç çekmecede "Sol", "Sağ" ya da "İki yan" kapama seçerse kasa o yanda bu kadar dar yapılır (menteşeye ve kapağa çarpmasın diye).
+      Boşluğu kapatan dolgu parçasını motor üretmez; atölyede eklenir. Kulpsuz çekmecede müşteri önler arasındaki boşluğu (0–40 mm) kendi seçer.</p>
     <button class="bg-slate-900 text-white rounded-lg px-4 py-2 mt-3">Kaydet</button>
   </form>
 

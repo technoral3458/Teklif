@@ -862,6 +862,7 @@ def gorunum(k: Any, cab: Any, rol: str) -> dict[str, Any]:
                      kulp=[ku.konum for ku in e.kulplar], kulp_yon=[ku.yon.name for ku in e.kulplar], tip=e.tip.name)
         elif tur == "cekmece":
             d.update(raytipi=e.raytipi, tip=e.tip.name, ic=bool(getattr(e, "ic", False)),
+                     kasa_bosluk_sol=_r(getattr(e, "kasa_bosluk_sol", 0) or 0), kasa_bosluk_sag=_r(getattr(e, "kasa_bosluk_sag", 0) or 0),
                      kulp=[ku.konum for ku in e.kulplar], kulp_yon=[ku.yon.name for ku in e.kulplar],
                      kasa={ad: {"en": _r(b.xson - b.xbas), "boy": _r(b.yson - b.ybas),
                                 "derinlik": _r(b.zson - b.zbas)} for ad, b in (e.kasa or {}).items()})

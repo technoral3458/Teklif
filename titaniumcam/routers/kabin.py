@@ -166,9 +166,13 @@ def arkalik_islemi(sablon, govde):
     return isl
 
 
+KAPAMA_PAYI = 18.0        # iç çekmece yan kapama payı girilmemişse (mm)
+ARA_EN_COK = 40.0         # kulpsuz önler arasında bırakılabilecek en büyük boşluk (mm)
+
+
 def cekmece_ayar():
     """Web'den eklenen çekmeceler (Yönetici → Kabinler): kasa malzemesi ('' = motor şablonundaki), müşteriye iç çekmece
-    seçeneği, iç çekmecede kasanın iki yanında bırakılacak boşluk (kapak / menteşe payı; 0 = motor değeri)."""
+    seçeneği, iç çekmecede yan kapama payı (kapama istenen yanda kasanın daraltılacağı ölçü; 0 = 18 mm)."""
     a = _ayar("cekmece", {}) or {}
     try:
         yan = max(0.0, min(50.0, float(a.get("ic_yan_bosluk") or 0)))
@@ -178,7 +182,9 @@ def cekmece_ayar():
 
 
 def cekmece_islemi(isl, rol):
-    """Çekmece ekleme / düzenleme işlemine yöneticinin çekmece ayarını uygular (müşteri bu alanları kendi belirleyemez)."""
+    """Çekmece ekleme / düzenleme işlemine yöneticinin çekmece ayarını uygular (müşteri kasa alanlarını kendi belirleyemez).
+    Web'e özel iki seçenek motor alanına çevrilir: `kapama` ('sol' | 'sag' | 'iki': iç çekmecede kapama istenen yan)
+    ve işlemdeki `ara` (kulpsuz önler arası boşluk → ayrı bir özellik işlemi, bkz. cekmece_islemleri)."""
     if rol != "musteri" or not isinstance(isl, dict):
         return isl
     sec = isl.get("secenek")
@@ -188,14 +194,35 @@ def cekmece_islemi(isl, rol):
         return isl
     a = cekmece_ayar()
     sec = {k: v for k, v in (sec if isinstance(sec, dict) else {}).items() if not k.startswith("kasa_")}
+    kapama = sec.pop("kapama", "")
     if not a["ic_acik"]:
         sec.pop("ic", None)
     if isl.get("tip") != "ray_kontrol":
         if a["kasa_malzeme"]:
             sec["kasa_malzeme"] = a["kasa_malzeme"]          # kalınlığı motor malzemeden alır
-        if sec.get("ic") is True and a["ic_yan_bosluk"]:
-            sec["kasa_bosluk_sol"] = sec["kasa_bosluk_sag"] = a["ic_yan_bosluk"]
-    return {**isl, "secenek": sec}
+        if sec.get("ic") is True:
+            pay = a["ic_yan_bosluk"] or KAPAMA_PAYI
+            sec["kasa_bosluk_sol"] = pay if kapama in ("sol", "iki") else 0
+            sec["kasa_bosluk_sag"] = pay if kapama in ("sag", "iki") else 0
+    return {k: v for k, v in {**isl, "secenek": sec}.items() if k != "ara"}
+
+
+def cekmece_islemleri(islemler, rol):
+    """(işlemler, ek izinler). Müşterinin çekmece işlemindeki `ara` (mm) üst üste önler arası boşluğa çevrilir:
+    bu alan müşteriye kapalıdır, yalnız bu yoldan ve 0–ARA_EN_COK aralığında değişir."""
+    out, ek = [], set()
+    for i in islemler:
+        yeni = cekmece_islemi(i, rol)
+        if yeni is not i and "ara" in i:
+            try:
+                ara = float(str(i["ara"]).replace(",", "."))
+            except (TypeError, ValueError):
+                ara = None
+            if ara is not None and 0 <= ara <= ARA_EN_COK:
+                out.append({"tip": "ozellik", "alanlar": {"ustustekapakarasi": ara}})
+                ek.add("ustustekapakarasi")
+        out.append(yeni)
+    return out, ek
 
 
 # ── Kabin tanımları: birim fiyat + müşteriye açık (yönetici: /titaniumcam/kabin/tanimlar) ──
@@ -492,7 +519,8 @@ async def _islem(request, tid, rol):
             taban = json.loads(t["panel_taban"])
         else:
             taban = json.loads(t["kabin_json"])
-        view = await KI.islem(taban, [cekmece_islemi(i, rol) for i in islemler], rol, izinler(rol))
+        gidecek, ek_izin = cekmece_islemleri(islemler, rol)
+        view = await KI.islem(taban, gidecek, rol, izinler(rol) | ek_izin)
     except KI.ServisHatasi as e:
         return _hata(e)
     if not onizle:
