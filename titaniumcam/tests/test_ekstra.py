@@ -121,32 +121,37 @@ def test_ek_parca_akisi(o):
 
 
 def test_olcuye_kesim_sayfasi(o):
-    """Renk → ölçüler → sonuç: hesap ve toplu sepete ekleme."""
+    """Tek ekranda parça listesi: canlı özet ve proje olarak sepete ekleme."""
     db = o["db"]
     c = o["TC"](o["app"])                                     # misafir
     s = c.get("/magaza/parca").text
-    assert "Ölçüye kesim" in s and "Renk seçimi" in s and 'data-kod="MDF18"' in s and 'data-doku="ahsap"' in s
-    assert "KAPALI18" not in s and "ARK8" not in s            # kapalı ve ince levha seçilemez
+    assert "Ölçüye kesim" in s and "Parça listesi" in s and 'data-kod="MDF18"' in s and 'data-doku="ahsap"' in s
+    assert "Projeyi sepete ekle" in s and "KAPALI18" not in s and "ARK8" not in s      # kapalı ve ince levha seçilemez
     assert "/magaza/parca" in c.get("/").text
 
-    govde = {"malzeme": "MDF18", "bant_kod": "PVC1", "parcalar": [
-        {"ad": "Raf", "boy": "1000", "en": "500", "adet": 2, "bant": {"ust": True, "sol": True}},
-        {"ad": "", "boy": "600,5", "en": "300", "adet": 1, "bant": {}, "mentese": 2}]}
+    govde = {"proje": "Çocuk odası", "bant_kod": "PVC1", "parcalar": [
+        {"malzeme": "MDF18", "boy": "1000", "en": "500", "adet": 2, "bant": {"ust": True, "sol": True}},
+        {"malzeme": "MDF18", "boy": "600,5", "en": "300", "adet": 1, "bant": {}, "mentese": 2}]}
     r = c.post("/magaza/parca/hesap", json=govde)
     assert r.status_code == 200, r.text
     h = r.json()
     assert h["mentese"] == 2
     assert h["adet"] == 3 and h["satir"] == 2 and h["plaka"] == 1 and h["bant_m"] == 3.0 and h["m2"] == 1.18
-    assert h["yon"] == "döndürülebilir" and not h["sigmayan"]
+    assert [g["yon"] for g in h["gruplar"]] == ["döndürülebilir"] and not h["sigmayan"]
     # 2 raf: (0,5 m² × 400 + 1,5 m × 10) × 2 × 1,5 = 645; bantsız parça: 0,18015 × 400 × 1,5 = 108,09
     assert h["tutar"] == 753.09
-    assert c.post("/magaza/parca/hesap", json={**govde, "malzeme": "SUNTA18"}).json()["yon"] == "desen boyuna"
+    # iki malzemeli proje: malzeme başına ayrı levha; desenli olan döndürülmez; fiyatı girilmemiş malzemede tutar yok
+    karma = {**govde, "parcalar": govde["parcalar"] + [{"malzeme": "SUNTA18", "boy": "700", "en": "400", "adet": 1}]}
+    k = c.post("/magaza/parca/hesap", json=karma).json()
+    assert [(g["malzeme"], g["yon"], g["plaka"]) for g in k["gruplar"]] == [("MDF18", "döndürülebilir", 1), ("SUNTA18", "desen boyuna", 1)]
+    assert k["plaka"] == 2 and k["tutar"] is None
 
     # doğrulama: hesap da ekleme de aynı kuralla reddeder, hiçbir satır yazılmaz
-    for kotu, soz in (({**govde, "malzeme": "KAPALI18"}, "Malzeme"), ({**govde, "parcalar": []}, "En az bir"),
-                      ({**govde, "parcalar": [{"boy": "500", "en": "300", "mentese": 9}]}, "Menteşe"),
-                      ({**govde, "parcalar": [govde["parcalar"][0], {"boy": "5000", "en": "300"}]}, "2. satır"),
-                      ({**govde, "parcalar": [{"boy": "500", "en": "300"}] * 41}, "en çok")):
+    p0 = govde["parcalar"][0]
+    for kotu, soz in (({**govde, "parcalar": [{**p0, "malzeme": "KAPALI18"}]}, "Malzeme"), ({**govde, "parcalar": []}, "En az bir"),
+                      ({**govde, "parcalar": [{**p0, "mentese": 9}]}, "Menteşe"),
+                      ({**govde, "parcalar": [p0, {**p0, "boy": "5000"}]}, "2. satır"),
+                      ({**govde, "parcalar": [p0] * 81}, "en çok")):
         for yol in ("/magaza/parca/hesap", "/magaza/parca/ekle"):
             r = c.post(yol, json=kotu)
             assert r.status_code == 400 and soz in r.json()["hata"], (yol, r.text)
@@ -157,14 +162,11 @@ def test_olcuye_kesim_sayfasi(o):
     yeni = db.query("SELECT * FROM ekstra_parca WHERE order_id=0 ORDER BY id DESC LIMIT 2")
     assert len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0")) == once + 2
     assert yeni[0]["ad"] == "Ek parça" and yeni[0]["boy"] == 600.5 and yeni[0]["bant_kod"] == "" and yeni[0]["mentese"] == 2
+    assert yeni[0]["aciklama"] == yeni[1]["aciklama"] == "Proje: Çocuk odası"
     from routers import ekstra as EK
     sepet = EK.sepet_ekstralari(yeni[0]["musteri"])
     assert "bantsız · 2 menteşe" in EK.ozet_metin(sepet) and EK.api_json(sepet)[-1]["hinges_per_piece"] == 2
-    assert yeni[1]["ad"] == "Raf" and json.loads(yeni[1]["bant_json"]) == {"ust": True, "alt": False, "sol": True, "sag": False}
+    assert json.loads(yeni[1]["bant_json"]) == {"ust": True, "alt": False, "sol": True, "sag": False}
     assert yeni[1]["musteri"].startswith("guest:")
-    s = c.get("/magaza/parca").text
-    assert "2 × Raf" in s and "Sepete git" in s and "2 menteşe" in s and "Eklenen ölçüler" in s
-    assert "Raf" in c.get("/magaza/sepet").text
-    # kaldırınca geldiği sayfaya döner
-    r = c.post(f"/magaza/ekstra/{yeni[1]['id']}/sil", headers={"referer": "http://x/magaza/parca"}, follow_redirects=False)
-    assert r.headers["location"] == "/magaza/parca"
+    s = c.get("/magaza/sepet").text
+    assert "Proje: Çocuk odası" in s and "2 menteşe" in s

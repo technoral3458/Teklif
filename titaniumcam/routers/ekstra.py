@@ -17,7 +17,7 @@ router = APIRouter()
 
 KENARLAR = (("ust", "Üst"), ("alt", "Alt"), ("sol", "Sol"), ("sag", "Sağ"))
 OLCU = (30, 3000)          # mm
-EN_COK = 60                # sepette en çok ek parça satırı
+EN_COK = 150               # sepette en çok ek parça satırı
 MENTESE_EN_COK = 8         # parça başına
 
 
@@ -162,7 +162,7 @@ async def ekstra_ekle(request: Request):
 
 
 # ── Ölçüye kesim sayfası: renk seç → ölçüleri gir → sonuç (plaka, bant, tutar) → sepete ekle ──
-PARCA_SATIR = 40           # bir seferde girilebilen satır
+PARCA_SATIR = 80           # bir projede girilebilen satır
 
 
 def _renkli(malzemeler, bil):
@@ -176,42 +176,53 @@ def _renkli(malzemeler, bil):
 
 
 async def _parca_oku(request):
-    """JSON gövdesi → (satırlar, hata). Bütün satırlar aynı malzeme ve bantla doğrulanır."""
+    """JSON gövdesi → (satırlar, malzemeler, hata). Her satır kendi malzemesini taşıyabilir (yoksa gövdedeki `malzeme`);
+    `proje` adı satırların notuna yazılır."""
     try:
         v = await request.json()
     except ValueError:
-        return None, "Geçersiz istek"
+        return None, [], "Geçersiz istek"
     ham = v.get("parcalar") if isinstance(v, dict) else None
     if not isinstance(ham, list) or not ham:
-        return None, "En az bir parça girin"
+        return None, [], "En az bir parça girin"
     if len(ham) > PARCA_SATIR:
-        return None, f"Bir seferde en çok {PARCA_SATIR} satır girilebilir"
+        return None, [], f"Bir projede en çok {PARCA_SATIR} satır olabilir"
     malzemeler, bantlar = await secenekler()
+    proje = " ".join(str(v.get("proje") or "").split())[:80]
     satirlar = []
     for i, p in enumerate(ham, 1):
         if not isinstance(p, dict):
-            return None, "Geçersiz istek"
-        k, hata = satir_dogrula({**p, "malzeme": v.get("malzeme"), "bant_kod": v.get("bant_kod")}, malzemeler, bantlar)
+            return None, [], "Geçersiz istek"
+        k, hata = satir_dogrula({**p, "malzeme": p.get("malzeme") or v.get("malzeme"), "bant_kod": p.get("bant_kod") or v.get("bant_kod"),
+                                 "aciklama": f"Proje: {proje}" if proje else ""}, malzemeler, bantlar)
         if hata:
-            return None, f"{i}. satır: {hata}"
+            return None, [], f"{i}. satır: {hata}"
         satirlar.append(k)
-    return satirlar, ""
+    return satirlar, malzemeler, ""
 
 
-def parca_ozeti(satirlar, doku="mat"):
-    """Sonuç adımı: adet, alan, bant metresi, en az plaka tutan levha, tutar (fiyat gösteriliyorsa)."""
+def parca_ozeti(satirlar, dokular=None):
+    """Proje özeti: adet, alan, bant metresi, malzeme başına en az plaka tutan levha, tutar (fiyat gösteriliyorsa).
+    dokular: {malzeme kodu: doku} — ahşap desenli malzemede parça döndürülmez."""
     import kesim as KS
     from routers.kabin import fiyat_ayar
     from routers.kesim import kesim_ayar
     ayar = kesim_ayar()
-    yon = "suyuna" if doku == "ahsap" else "serbest"
-    iyi = None
-    for levha in ayar["levhalar"]:
-        r = KS.yerlestir(satirlar, levha, yon, ayar["testere"], ayar["kenar"])
-        puan = (len(r["sigmayan"]), r["levha_m2"])
-        if iyi is None or puan < iyi[0]:
-            iyi = (puan, levha, r)
-    _p, levha, r = iyi
+    dokular = dokular or {}
+    gruplar, sigmayan = [], []
+    for kod in dict.fromkeys(k["malzeme"] for k in satirlar):
+        grup = [k for k in satirlar if k["malzeme"] == kod]
+        yon = "suyuna" if dokular.get(kod) == "ahsap" else "serbest"
+        iyi = None
+        for levha in ayar["levhalar"]:
+            r = KS.yerlestir(grup, levha, yon, ayar["testere"], ayar["kenar"])
+            puan = (len(r["sigmayan"]), r["levha_m2"])
+            if iyi is None or puan < iyi[0]:
+                iyi = (puan, levha, r)
+        _p, levha, r = iyi
+        gruplar.append({"malzeme": kod, "malzeme_ad": grup[0]["malzeme_ad"], "levha": levha["ad"], "plaka": r["plaka_sayisi"],
+                        "fire": r["fire"], "yon": "desen boyuna" if yon == "suyuna" else "döndürülebilir"})
+        sigmayan += [f"{p['boy']:g} × {p['en']:g}" for p in r["sigmayan"]]
     tutar, eksik = 0.0, False
     for k in satirlar:
         t, e = fiyatla(k)
@@ -219,9 +230,8 @@ def parca_ozeti(satirlar, doku="mat"):
     return {"satir": len(satirlar), "adet": sum(k["adet"] for k in satirlar),
             "m2": round(sum(k["en"] * k["boy"] * k["adet"] for k in satirlar) / 1e6, 2),
             "bant_m": round(sum(bant_metre(k) * k["adet"] for k in satirlar), 2),
-            "mentese": sum(k["mentese"] * k["adet"] for k in satirlar), "levha": levha["ad"], "plaka": r["plaka_sayisi"], "fire": r["fire"],
-            "yon": "desen boyuna" if yon == "suyuna" else "döndürülebilir",
-            "sigmayan": [f"{p['boy']:g} × {p['en']:g}" for p in r["sigmayan"]],
+            "mentese": sum(k["mentese"] * k["adet"] for k in satirlar),
+            "plaka": sum(g["plaka"] for g in gruplar), "gruplar": gruplar, "sigmayan": sigmayan,
             "tutar": round(tutar, 2) if fiyat_ayar()["goster"] and not eksik and tutar > 0 else None}
 
 
@@ -233,23 +243,21 @@ async def parca_sayfa(request: Request):
     if malzemeler:
         malzemeler = _renkli(malzemeler, await KI.bilgi())
     return templates.TemplateResponse(request, "parca_kes.html", _ctx(
-        request, cust, malzemeler=malzemeler, bantlar=bantlar, ekstralar=sepet_ekstralari(sahip), EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR, MENTESE_EN_COK=MENTESE_EN_COK))
+        request, cust, malzemeler=malzemeler, bantlar=bantlar, EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR, MENTESE_EN_COK=MENTESE_EN_COK))
 
 
 @router.post("/magaza/parca/hesap")
 async def parca_hesap(request: Request):
-    satirlar, hata = await _parca_oku(request)
+    satirlar, malzemeler, hata = await _parca_oku(request)
     if hata:
         return JSONResponse({"hata": hata}, status_code=400)
-    malzemeler, _b = await secenekler()
-    doku = next((m["doku"] for m in _renkli(malzemeler, await KI.bilgi()) if m["kod"] == satirlar[0]["malzeme"]), "mat")
-    return JSONResponse(parca_ozeti(satirlar, doku))
+    return JSONResponse(parca_ozeti(satirlar, {m["kod"]: m["doku"] for m in _renkli(malzemeler, await KI.bilgi())}))
 
 
 @router.post("/magaza/parca/ekle")
 async def parca_ekle(request: Request):
     from routers.magaza import GUEST_COOKIE, _ensure_guest_token, current_customer
-    satirlar, hata = await _parca_oku(request)
+    satirlar, _m, hata = await _parca_oku(request)
     if hata:
         return JSONResponse({"hata": hata}, status_code=400)
     cust = current_customer(request)
