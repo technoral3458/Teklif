@@ -18,6 +18,7 @@ router = APIRouter()
 KENARLAR = (("ust", "Üst"), ("alt", "Alt"), ("sol", "Sol"), ("sag", "Sağ"))
 OLCU = (30, 3000)          # mm
 EN_COK = 60                # sepette en çok ek parça satırı
+MENTESE_EN_COK = 8         # parça başına
 
 
 def _sayi(v):
@@ -48,6 +49,8 @@ def _hazirla(rows):
     for e in rows:
         e["bant"] = json.loads(e["bant_json"] or "{}")
         e["bant_ad"] = ", ".join(ad for k, ad in KENARLAR if e["bant"].get(k)) or "bantsız"
+        if e.get("mentese"):
+            e["bant_ad"] += f" · {e['mentese']} menteşe"
         e["tutar"], e["fiyat_eksik"] = fiyatla(e)
         e["musteri_fiyat"] = e["tutar"] if goster and not e["fiyat_eksik"] and e["tutar"] > 0 else None
     return rows
@@ -78,7 +81,7 @@ def ozet_metin(ekstralar):
         return ""
     return "EK PARÇALAR (ölçülü levha):\n" + "\n".join(
         f"- {e['adet']} × {e['ad']}: {e['boy']:g} × {e['en']:g} mm, {e['malzeme_ad'] or e['malzeme']}, bant: {e['bant_ad']}"
-        + (f" ({e['bant_kod']})" if e["bant_ad"] != "bantsız" and e["bant_kod"] else "") + (f" — {e['aciklama']}" if e["aciklama"] else "")
+        + (f" ({e['bant_kod']})" if bant_metre(e) and e["bant_kod"] else "") + (f" — {e['aciklama']}" if e["aciklama"] else "")
         for e in ekstralar)
 
 
@@ -86,7 +89,7 @@ def api_json(ekstralar):
     return [{"name": e["ad"], "qty": int(e["adet"]), "length_mm": float(e["boy"]), "width_mm": float(e["en"]),
              "material": e["malzeme"], "material_name": e["malzeme_ad"], "thickness_mm": e["kalinlik"],
              "edge_band": {k: bool(e["bant"].get(k)) for k, _ad in KENARLAR},
-             "band_code": e["bant_kod"] if bant_metre(e) else "", "note": e["aciklama"] or ""} for e in ekstralar]
+             "band_code": e["bant_kod"] if bant_metre(e) else "", "hinges_per_piece": int(e.get("mentese") or 0), "note": e["aciklama"] or ""} for e in ekstralar]
 
 
 def satir_dogrula(f, malzemeler, bantlar):
@@ -103,6 +106,12 @@ def satir_dogrula(f, malzemeler, bantlar):
         return None, f"En ve boy {OLCU[0]}–{OLCU[1]} mm arasında olmalı"
     if not 1 <= adet <= 999:
         return None, "Adet 1–999 olmalı"
+    try:
+        mentese = int(_sayi(f.get("mentese") or 0))
+    except (TypeError, ValueError):
+        mentese = 0
+    if not 0 <= mentese <= MENTESE_EN_COK:
+        return None, f"Menteşe 0–{MENTESE_EN_COK} olmalı"
     bj = f.get("bant") if isinstance(f.get("bant"), dict) else {}
     bant = {k: bool(bj.get(k)) or f.get(f"bant_{k}") == "1" for k, _ad in KENARLAR}
     bant_kod = ""
@@ -110,15 +119,15 @@ def satir_dogrula(f, malzemeler, bantlar):
         bant_kod = f.get("bant_kod") if any(b["kod"] == f.get("bant_kod") for b in bantlar) else (bantlar[0]["kod"] if bantlar else "")
     return {"ad": " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", "malzeme": mal["kod"],
             "malzeme_ad": mal.get("ad") or mal["kod"], "kalinlik": float(mal.get("kalinlik") or 0), "en": en, "boy": boy,
-            "adet": adet, "bant": bant, "bant_json": json.dumps(bant), "bant_kod": bant_kod,
+            "adet": adet, "bant": bant, "bant_json": json.dumps(bant), "bant_kod": bant_kod, "mentese": mentese,
             "aciklama": " ".join(str(f.get("aciklama") or "").split())[:200]}, ""
 
 
 def _yaz(sahip, k):
-    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama) "
-               "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama, mentese) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
                (sahip, k["ad"], k["malzeme"], k["malzeme_ad"], k["kalinlik"], k["en"], k["boy"], k["adet"], k["bant_json"],
-                k["bant_kod"], k["aciklama"]))
+                k["bant_kod"], k["aciklama"], k["mentese"]))
 
 
 def _sepet_adet(sahip):
@@ -210,7 +219,7 @@ def parca_ozeti(satirlar, doku="mat"):
     return {"satir": len(satirlar), "adet": sum(k["adet"] for k in satirlar),
             "m2": round(sum(k["en"] * k["boy"] * k["adet"] for k in satirlar) / 1e6, 2),
             "bant_m": round(sum(bant_metre(k) * k["adet"] for k in satirlar), 2),
-            "levha": levha["ad"], "plaka": r["plaka_sayisi"], "fire": r["fire"],
+            "mentese": sum(k["mentese"] * k["adet"] for k in satirlar), "levha": levha["ad"], "plaka": r["plaka_sayisi"], "fire": r["fire"],
             "yon": "desen boyuna" if yon == "suyuna" else "döndürülebilir",
             "sigmayan": [f"{p['boy']:g} × {p['en']:g}" for p in r["sigmayan"]],
             "tutar": round(tutar, 2) if fiyat_ayar()["goster"] and not eksik and tutar > 0 else None}
@@ -224,7 +233,7 @@ async def parca_sayfa(request: Request):
     if malzemeler:
         malzemeler = _renkli(malzemeler, await KI.bilgi())
     return templates.TemplateResponse(request, "parca_kes.html", _ctx(
-        request, cust, malzemeler=malzemeler, bantlar=bantlar, ekstralar=sepet_ekstralari(sahip), EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR))
+        request, cust, malzemeler=malzemeler, bantlar=bantlar, ekstralar=sepet_ekstralari(sahip), EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR, MENTESE_EN_COK=MENTESE_EN_COK))
 
 
 @router.post("/magaza/parca/hesap")

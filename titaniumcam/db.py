@@ -168,6 +168,7 @@ CREATE TABLE IF NOT EXISTS ekstra_parca (
     bant_json TEXT DEFAULT '{}',       -- {"ust","alt","sol","sag"}: bantlanacak kenarlar
     bant_kod TEXT DEFAULT '',
     aciklama TEXT DEFAULT '',
+    mentese INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now'))
 );
 -- Kesim özeti: müşterinin sepeti için seçtiği levha ve desen yönü (malzeme başına)
@@ -228,6 +229,7 @@ MIGRATIONS = [
     ("koltuk_proje", "durum", "TEXT DEFAULT ''"),            # '' taslak | 'talep' (müşteri teklif istedi)
     ("koltuk_proje", "musteri_not", "TEXT DEFAULT ''"),
     ("koltuk_proje", "talep_at", "TEXT DEFAULT ''"),
+    ("ekstra_parca", "mentese", "INTEGER DEFAULT 0"),        # parça başına menteşe (kapak olarak kullanılacak parça)
 ]
 
 # Kaldırılan eski sistemin tabloları (maliyet, kapak modelleri, nesting, Vardar, eski mağaza / konfigüratör)

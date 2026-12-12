@@ -105,7 +105,7 @@ def test_ek_parca_akisi(o):
     j = _siparis_json(od)
     assert j["lines"] == [] and j["extra_panels"] == [{
         "name": "Raf", "qty": 2, "length_mm": 1000.0, "width_mm": 500.0, "material": "MDF18", "material_name": "MDF Beyaz",
-        "thickness_mm": 18.0, "edge_band": {"ust": True, "alt": False, "sol": True, "sag": False}, "band_code": "PVC1",
+        "thickness_mm": 18.0, "edge_band": {"ust": True, "alt": False, "sol": True, "sag": False}, "band_code": "PVC1", "hinges_per_piece": 0,
         "note": "ön kenar bantlı"}]
     a = o["admin"]
     s = a.get(f"/titaniumcam/kabin/siparis/{oid}").text
@@ -131,10 +131,11 @@ def test_olcuye_kesim_sayfasi(o):
 
     govde = {"malzeme": "MDF18", "bant_kod": "PVC1", "parcalar": [
         {"ad": "Raf", "boy": "1000", "en": "500", "adet": 2, "bant": {"ust": True, "sol": True}},
-        {"ad": "", "boy": "600,5", "en": "300", "adet": 1, "bant": {}}]}
+        {"ad": "", "boy": "600,5", "en": "300", "adet": 1, "bant": {}, "mentese": 2}]}
     r = c.post("/magaza/parca/hesap", json=govde)
     assert r.status_code == 200, r.text
     h = r.json()
+    assert h["mentese"] == 2
     assert h["adet"] == 3 and h["satir"] == 2 and h["plaka"] == 1 and h["bant_m"] == 3.0 and h["m2"] == 1.18
     assert h["yon"] == "döndürülebilir" and not h["sigmayan"]
     # 2 raf: (0,5 m² × 400 + 1,5 m × 10) × 2 × 1,5 = 645; bantsız parça: 0,18015 × 400 × 1,5 = 108,09
@@ -143,6 +144,7 @@ def test_olcuye_kesim_sayfasi(o):
 
     # doğrulama: hesap da ekleme de aynı kuralla reddeder, hiçbir satır yazılmaz
     for kotu, soz in (({**govde, "malzeme": "KAPALI18"}, "Malzeme"), ({**govde, "parcalar": []}, "En az bir"),
+                      ({**govde, "parcalar": [{"boy": "500", "en": "300", "mentese": 9}]}, "Menteşe"),
                       ({**govde, "parcalar": [govde["parcalar"][0], {"boy": "5000", "en": "300"}]}, "2. satır"),
                       ({**govde, "parcalar": [{"boy": "500", "en": "300"}] * 41}, "en çok")):
         for yol in ("/magaza/parca/hesap", "/magaza/parca/ekle"):
@@ -154,11 +156,14 @@ def test_olcuye_kesim_sayfasi(o):
     assert r.status_code == 200 and r.json()["url"] == "/magaza/sepet#ekparca"
     yeni = db.query("SELECT * FROM ekstra_parca WHERE order_id=0 ORDER BY id DESC LIMIT 2")
     assert len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0")) == once + 2
-    assert yeni[0]["ad"] == "Ek parça" and yeni[0]["boy"] == 600.5 and yeni[0]["bant_kod"] == ""
+    assert yeni[0]["ad"] == "Ek parça" and yeni[0]["boy"] == 600.5 and yeni[0]["bant_kod"] == "" and yeni[0]["mentese"] == 2
+    from routers import ekstra as EK
+    sepet = EK.sepet_ekstralari(yeni[0]["musteri"])
+    assert "bantsız · 2 menteşe" in EK.ozet_metin(sepet) and EK.api_json(sepet)[-1]["hinges_per_piece"] == 2
     assert yeni[1]["ad"] == "Raf" and json.loads(yeni[1]["bant_json"]) == {"ust": True, "alt": False, "sol": True, "sag": False}
     assert yeni[1]["musteri"].startswith("guest:")
     s = c.get("/magaza/parca").text
-    assert "2 × Raf" in s and "Sepete git" in s
+    assert "2 × Raf" in s and "Sepete git" in s and "2 menteşe" in s and "Eklenen ölçüler" in s
     assert "Raf" in c.get("/magaza/sepet").text
     # kaldırınca geldiği sayfaya döner
     r = c.post(f"/magaza/ekstra/{yeni[1]['id']}/sil", headers={"referer": "http://x/magaza/parca"}, follow_redirects=False)
