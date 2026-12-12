@@ -118,3 +118,48 @@ def test_ek_parca_akisi(o):
     oid2 = int(r.headers["location"].rsplit("/", 1)[1])
     a.post(f"/titaniumcam/kabin/siparis/{oid2}/sil")
     assert not db.query("SELECT 1 FROM ekstra_parca WHERE order_id=?", (oid2,))
+
+
+def test_olcuye_kesim_sayfasi(o):
+    """Renk → ölçüler → sonuç: hesap ve toplu sepete ekleme."""
+    db = o["db"]
+    c = o["TC"](o["app"])                                     # misafir
+    s = c.get("/magaza/parca").text
+    assert "Ölçüye kesim" in s and "Renk seçimi" in s and 'data-kod="MDF18"' in s and 'data-doku="ahsap"' in s
+    assert "KAPALI18" not in s and "ARK8" not in s            # kapalı ve ince levha seçilemez
+    assert "/magaza/parca" in c.get("/").text
+
+    govde = {"malzeme": "MDF18", "bant_kod": "PVC1", "parcalar": [
+        {"ad": "Raf", "boy": "1000", "en": "500", "adet": 2, "bant": {"ust": True, "sol": True}},
+        {"ad": "", "boy": "600,5", "en": "300", "adet": 1, "bant": {}}]}
+    r = c.post("/magaza/parca/hesap", json=govde)
+    assert r.status_code == 200, r.text
+    h = r.json()
+    assert h["adet"] == 3 and h["satir"] == 2 and h["plaka"] == 1 and h["bant_m"] == 3.0 and h["m2"] == 1.18
+    assert h["yon"] == "döndürülebilir" and not h["sigmayan"]
+    # 2 raf: (0,5 m² × 400 + 1,5 m × 10) × 2 × 1,5 = 645; bantsız parça: 0,18015 × 400 × 1,5 = 108,09
+    assert h["tutar"] == 753.09
+    assert c.post("/magaza/parca/hesap", json={**govde, "malzeme": "SUNTA18"}).json()["yon"] == "desen boyuna"
+
+    # doğrulama: hesap da ekleme de aynı kuralla reddeder, hiçbir satır yazılmaz
+    for kotu, soz in (({**govde, "malzeme": "KAPALI18"}, "Malzeme"), ({**govde, "parcalar": []}, "En az bir"),
+                      ({**govde, "parcalar": [govde["parcalar"][0], {"boy": "5000", "en": "300"}]}, "2. satır"),
+                      ({**govde, "parcalar": [{"boy": "500", "en": "300"}] * 41}, "en çok")):
+        for yol in ("/magaza/parca/hesap", "/magaza/parca/ekle"):
+            r = c.post(yol, json=kotu)
+            assert r.status_code == 400 and soz in r.json()["hata"], (yol, r.text)
+    once = len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0"))
+
+    r = c.post("/magaza/parca/ekle", json=govde)
+    assert r.status_code == 200 and r.json()["url"] == "/magaza/sepet#ekparca"
+    yeni = db.query("SELECT * FROM ekstra_parca WHERE order_id=0 ORDER BY id DESC LIMIT 2")
+    assert len(db.query("SELECT 1 FROM ekstra_parca WHERE order_id=0")) == once + 2
+    assert yeni[0]["ad"] == "Ek parça" and yeni[0]["boy"] == 600.5 and yeni[0]["bant_kod"] == ""
+    assert yeni[1]["ad"] == "Raf" and json.loads(yeni[1]["bant_json"]) == {"ust": True, "alt": False, "sol": True, "sag": False}
+    assert yeni[1]["musteri"].startswith("guest:")
+    s = c.get("/magaza/parca").text
+    assert "2 × Raf" in s and "Sepete git" in s
+    assert "Raf" in c.get("/magaza/sepet").text
+    # kaldırınca geldiği sayfaya döner
+    r = c.post(f"/magaza/ekstra/{yeni[1]['id']}/sil", headers={"referer": "http://x/magaza/parca"}, follow_redirects=False)
+    assert r.headers["location"] == "/magaza/parca"

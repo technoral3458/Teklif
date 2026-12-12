@@ -8,7 +8,7 @@ Fiyat: alan (m²) × malzeme birim fiyatı + bantlı kenar (m) × bant birim fiy
 import json
 
 from fastapi import APIRouter, Request
-from fastapi.responses import RedirectResponse
+from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
 
 import db
 import kabin_istemci as KI
@@ -89,6 +89,42 @@ def api_json(ekstralar):
              "band_code": e["bant_kod"] if bant_metre(e) else "", "note": e["aciklama"] or ""} for e in ekstralar]
 
 
+def satir_dogrula(f, malzemeler, bantlar):
+    """Form / JSON satırı → (kayıt sözlüğü, "") ya da (None, hata). f: .get destekleyen sözlük;
+    bant ya "bant_ust"="1" alanlarıyla ya da {"bant": {"ust": true}} ile gelir."""
+    mal = next((m for m in malzemeler if m["kod"] == f.get("malzeme")), None)
+    if not mal:
+        return None, "Malzeme seçin"
+    try:
+        en, boy, adet = _sayi(f.get("en")), _sayi(f.get("boy")), int(_sayi(f.get("adet") or 1))
+    except (TypeError, ValueError):
+        return None, "En ve boyu milimetre olarak girin"
+    if not (OLCU[0] <= en <= OLCU[1] and OLCU[0] <= boy <= OLCU[1]):
+        return None, f"En ve boy {OLCU[0]}–{OLCU[1]} mm arasında olmalı"
+    if not 1 <= adet <= 999:
+        return None, "Adet 1–999 olmalı"
+    bj = f.get("bant") if isinstance(f.get("bant"), dict) else {}
+    bant = {k: bool(bj.get(k)) or f.get(f"bant_{k}") == "1" for k, _ad in KENARLAR}
+    bant_kod = ""
+    if any(bant.values()):
+        bant_kod = f.get("bant_kod") if any(b["kod"] == f.get("bant_kod") for b in bantlar) else (bantlar[0]["kod"] if bantlar else "")
+    return {"ad": " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", "malzeme": mal["kod"],
+            "malzeme_ad": mal.get("ad") or mal["kod"], "kalinlik": float(mal.get("kalinlik") or 0), "en": en, "boy": boy,
+            "adet": adet, "bant": bant, "bant_json": json.dumps(bant), "bant_kod": bant_kod,
+            "aciklama": " ".join(str(f.get("aciklama") or "").split())[:200]}, ""
+
+
+def _yaz(sahip, k):
+    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+               (sahip, k["ad"], k["malzeme"], k["malzeme_ad"], k["kalinlik"], k["en"], k["boy"], k["adet"], k["bant_json"],
+                k["bant_kod"], k["aciklama"]))
+
+
+def _sepet_adet(sahip):
+    return (db.one("SELECT COUNT(*) n FROM ekstra_parca WHERE musteri=? AND order_id=0", (sahip,)) or {}).get("n", 0)
+
+
 @router.post("/magaza/ekstra")
 async def ekstra_ekle(request: Request):
     from routers.magaza import GUEST_COOKIE, _ensure_guest_token, current_customer
@@ -107,30 +143,120 @@ async def ekstra_ekle(request: Request):
         return resp
 
     malzemeler, bantlar = await secenekler()
-    mal = next((m for m in malzemeler if m["kod"] == f.get("malzeme")), None)
-    if not mal:
-        return don("Malzeme seçin")
-    try:
-        en, boy, adet = _sayi(f.get("en")), _sayi(f.get("boy")), int(_sayi(f.get("adet") or 1))
-    except (TypeError, ValueError):
-        return don("En ve boyu milimetre olarak girin")
-    if not (OLCU[0] <= en <= OLCU[1] and OLCU[0] <= boy <= OLCU[1]):
-        return don(f"En ve boy {OLCU[0]}–{OLCU[1]} mm arasında olmalı")
-    if not 1 <= adet <= 999:
-        return don("Adet 1–999 olmalı")
-    n = db.one("SELECT COUNT(*) n FROM ekstra_parca WHERE musteri=? AND order_id=0", (sahip,))
-    if (n or {}).get("n", 0) >= EN_COK:
+    k, hata = satir_dogrula(f, malzemeler, bantlar)
+    if hata:
+        return don(hata)
+    if _sepet_adet(sahip) >= EN_COK:
         return don("Sepette çok fazla ek parça var")
-    bant = {k: f.get(f"bant_{k}") == "1" for k, _ad in KENARLAR}
-    bant_kod = ""
-    if any(bant.values()):
-        bant_kod = f.get("bant_kod") if any(b["kod"] == f.get("bant_kod") for b in bantlar) else (bantlar[0]["kod"] if bantlar else "")
-    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama) "
-               "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-               (sahip, " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", mal["kod"], mal.get("ad") or mal["kod"],
-                float(mal.get("kalinlik") or 0), en, boy, adet, json.dumps(bant), bant_kod,
-                " ".join(str(f.get("aciklama") or "").split())[:200]))
+    _yaz(sahip, k)
     return don()
+
+
+# ── Ölçüye kesim sayfası: renk seç → ölçüleri gir → sonuç (plaka, bant, tutar) → sepete ekle ──
+PARCA_SATIR = 40           # bir seferde girilebilen satır
+
+
+def _renkli(malzemeler, bil):
+    from routers.kabin import gorunumler
+    try:
+        g = gorunumler(bil)
+    except Exception:  # noqa: BLE001 — görünüm ayarı okunamazsa düz renk
+        g = {}
+    return [{**m, "renk": (g.get(m["kod"]) or {}).get("renk") or "#f2f0eb", "doku": (g.get(m["kod"]) or {}).get("doku") or "mat",
+             "renk_ad": (g.get(m["kod"]) or {}).get("ad") or ""} for m in malzemeler]
+
+
+async def _parca_oku(request):
+    """JSON gövdesi → (satırlar, hata). Bütün satırlar aynı malzeme ve bantla doğrulanır."""
+    try:
+        v = await request.json()
+    except ValueError:
+        return None, "Geçersiz istek"
+    ham = v.get("parcalar") if isinstance(v, dict) else None
+    if not isinstance(ham, list) or not ham:
+        return None, "En az bir parça girin"
+    if len(ham) > PARCA_SATIR:
+        return None, f"Bir seferde en çok {PARCA_SATIR} satır girilebilir"
+    malzemeler, bantlar = await secenekler()
+    satirlar = []
+    for i, p in enumerate(ham, 1):
+        if not isinstance(p, dict):
+            return None, "Geçersiz istek"
+        k, hata = satir_dogrula({**p, "malzeme": v.get("malzeme"), "bant_kod": v.get("bant_kod")}, malzemeler, bantlar)
+        if hata:
+            return None, f"{i}. satır: {hata}"
+        satirlar.append(k)
+    return satirlar, ""
+
+
+def parca_ozeti(satirlar, doku="mat"):
+    """Sonuç adımı: adet, alan, bant metresi, en az plaka tutan levha, tutar (fiyat gösteriliyorsa)."""
+    import kesim as KS
+    from routers.kabin import fiyat_ayar
+    from routers.kesim import kesim_ayar
+    ayar = kesim_ayar()
+    yon = "suyuna" if doku == "ahsap" else "serbest"
+    iyi = None
+    for levha in ayar["levhalar"]:
+        r = KS.yerlestir(satirlar, levha, yon, ayar["testere"], ayar["kenar"])
+        puan = (len(r["sigmayan"]), r["levha_m2"])
+        if iyi is None or puan < iyi[0]:
+            iyi = (puan, levha, r)
+    _p, levha, r = iyi
+    tutar, eksik = 0.0, False
+    for k in satirlar:
+        t, e = fiyatla(k)
+        tutar, eksik = tutar + t, eksik or e
+    return {"satir": len(satirlar), "adet": sum(k["adet"] for k in satirlar),
+            "m2": round(sum(k["en"] * k["boy"] * k["adet"] for k in satirlar) / 1e6, 2),
+            "bant_m": round(sum(bant_metre(k) * k["adet"] for k in satirlar), 2),
+            "levha": levha["ad"], "plaka": r["plaka_sayisi"], "fire": r["fire"],
+            "yon": "desen boyuna" if yon == "suyuna" else "döndürülebilir",
+            "sigmayan": [f"{p['boy']:g} × {p['en']:g}" for p in r["sigmayan"]],
+            "tutar": round(tutar, 2) if fiyat_ayar()["goster"] and not eksik and tutar > 0 else None}
+
+
+@router.get("/magaza/parca", response_class=HTMLResponse)
+async def parca_sayfa(request: Request):
+    from routers.magaza import _ctx, _owner, templates
+    sahip, _g, cust = _owner(request)
+    malzemeler, bantlar = await secenekler()
+    if malzemeler:
+        malzemeler = _renkli(malzemeler, await KI.bilgi())
+    return templates.TemplateResponse(request, "parca_kes.html", _ctx(
+        request, cust, malzemeler=malzemeler, bantlar=bantlar, ekstralar=sepet_ekstralari(sahip), EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR))
+
+
+@router.post("/magaza/parca/hesap")
+async def parca_hesap(request: Request):
+    satirlar, hata = await _parca_oku(request)
+    if hata:
+        return JSONResponse({"hata": hata}, status_code=400)
+    malzemeler, _b = await secenekler()
+    doku = next((m["doku"] for m in _renkli(malzemeler, await KI.bilgi()) if m["kod"] == satirlar[0]["malzeme"]), "mat")
+    return JSONResponse(parca_ozeti(satirlar, doku))
+
+
+@router.post("/magaza/parca/ekle")
+async def parca_ekle(request: Request):
+    from routers.magaza import GUEST_COOKIE, _ensure_guest_token, current_customer
+    satirlar, hata = await _parca_oku(request)
+    if hata:
+        return JSONResponse({"hata": hata}, status_code=400)
+    cust = current_customer(request)
+    yeni_token = None
+    if cust:
+        sahip = cust["username"]
+    else:
+        sahip, yeni_token = _ensure_guest_token(request)
+    if _sepet_adet(sahip) + len(satirlar) > EN_COK:
+        return JSONResponse({"hata": f"Sepette en çok {EN_COK} ek parça satırı olabilir"}, status_code=400)
+    for k in satirlar:
+        _yaz(sahip, k)
+    resp = JSONResponse({"ok": True, "url": "/magaza/sepet#ekparca"})
+    if yeni_token:
+        resp.set_cookie(GUEST_COOKIE, yeni_token, httponly=True, samesite="lax", max_age=60 * 60 * 24 * 30)
+    return resp
 
 
 @router.post("/magaza/ekstra/{eid}/sil")
@@ -139,6 +265,8 @@ async def ekstra_sil(request: Request, eid: int):
     sahip, _g, _c = _owner(request)
     if sahip:
         db.execute("DELETE FROM ekstra_parca WHERE id=? AND musteri=? AND order_id=0", (eid, sahip))
+    if "/magaza/parca" in request.headers.get("referer", ""):
+        return RedirectResponse("/magaza/parca", status_code=303)
     return RedirectResponse("/magaza/sepet#ekparca", status_code=303)
 
 

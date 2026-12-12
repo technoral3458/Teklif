@@ -1,0 +1,289 @@
+{% extends "magaza_base.html" %}
+{% block title %}Ölçüye kesim — {{ firma().ad }}{% endblock %}
+{% block content %}
+<style>
+  .doku-ahsap { background-image: repeating-linear-gradient(92deg, rgba(0,0,0,.10) 0 2px, transparent 2px 9px, rgba(255,255,255,.14) 9px 11px, transparent 11px 19px); }
+  .doku-parlak { background-image: linear-gradient(135deg, rgba(255,255,255,.65), transparent 45%, rgba(255,255,255,.25) 60%, transparent 75%); }
+  .kenar-kutu button[aria-pressed="true"] { background: #059669; }
+  .kenar-kutu button { background: #cbd5e1; transition: background .12s; }
+  .adim-no { transition: all .2s; }
+</style>
+
+{# başlık + adımlar #}
+<section class="rounded-3xl bg-gradient-to-br from-emerald-700 via-emerald-800 to-slate-900 text-white px-5 sm:px-8 py-6 shadow-lg">
+  <div class="flex items-center gap-3">
+    <div class="w-11 h-11 rounded-2xl bg-white/15 grid place-items-center text-xl">✂</div>
+    <div>
+      <h1 class="text-xl sm:text-2xl font-bold leading-tight">Ölçüye kesim</h1>
+      <p class="text-sm text-emerald-100" id="adimAciklama">Önce malzemeyi ve rengi seçin</p>
+    </div>
+  </div>
+  <ol class="mt-5 flex items-center gap-2 sm:gap-4 text-sm" id="adimlar">
+    {% for no, ad in ((1, 'Renk seçimi'), (2, 'Ölçüler'), (3, 'Sonuç')) %}
+    <li class="flex items-center gap-2 sm:gap-3 {% if not loop.last %}flex-1{% endif %}">
+      <button type="button" data-adim="{{ no }}" class="flex items-center gap-2 text-left">
+        <span class="adim-no w-9 h-9 rounded-full grid place-items-center font-bold bg-white/15">{{ no }}</span>
+        <span class="font-semibold hidden sm:inline">{{ ad }}</span>
+      </button>
+      {% if not loop.last %}<span class="flex-1 h-px bg-white/25"></span>{% endif %}
+    </li>
+    {% endfor %}
+  </ol>
+</section>
+
+<div class="grid lg:grid-cols-[1fr_340px] gap-6 mt-6 items-start">
+  <div class="min-w-0">
+    {% if not malzemeler %}
+    <div class="bg-amber-50 text-amber-800 rounded-2xl px-5 py-4 text-sm">Malzeme listesi şu an alınamadı. Biraz sonra tekrar deneyin.</div>
+    {% else %}
+    <div id="hata" class="hidden bg-red-50 text-red-700 rounded-xl px-4 py-3 mb-4 text-sm" role="alert"></div>
+
+    {# 1 — renk #}
+    <section data-sayfa="1">
+      <div class="flex flex-wrap items-center gap-2 mb-4">
+        <input id="renkAra" placeholder="Renk ya da malzeme ara" aria-label="Renk ara" class="border rounded-full px-4 py-2 text-sm bg-white w-full sm:w-64">
+        <div class="flex flex-wrap gap-2" id="kalinliklar">
+          <button type="button" data-kal="" class="kal px-3 py-1.5 rounded-full text-sm border bg-slate-900 text-white border-slate-900">Tümü</button>
+          {% for k in malzemeler|map(attribute='kalinlik')|select|unique|sort %}
+          <button type="button" data-kal="{{ '%g'|format(k) }}" class="kal px-3 py-1.5 rounded-full text-sm border bg-white">{{ '%g'|format(k) }} mm</button>
+          {% endfor %}
+        </div>
+      </div>
+      <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-4 gap-3" id="renkler">
+        {% for m in malzemeler %}
+        <button type="button" class="renk group text-left bg-white rounded-2xl border-2 border-transparent shadow-sm hover:shadow-md overflow-hidden focus:outline-none focus-visible:ring-2 ring-emerald-500"
+                data-kod="{{ m.kod }}" data-ad="{{ m.ad }}" data-kal="{{ '%g'|format(m.kalinlik or 0) }}" data-renk="{{ m.renk }}" data-doku="{{ m.doku }}">
+          <div class="h-24 doku-{{ m.doku }} relative" style="background-color: {{ m.renk }}">
+            <span class="secili hidden absolute top-2 right-2 w-7 h-7 rounded-full bg-emerald-600 text-white grid place-items-center text-sm shadow">✓</span>
+          </div>
+          <div class="p-3">
+            <div class="font-semibold text-sm text-slate-900 leading-snug">{{ m.ad }}</div>
+            <div class="text-xs text-slate-500 mt-0.5">{% if m.kalinlik %}{{ '%g'|format(m.kalinlik) }} mm{% endif %}{% if m.doku == 'ahsap' %} · ahşap desen{% elif m.doku == 'parlak' %} · parlak{% endif %}</div>
+          </div>
+        </button>
+        {% endfor %}
+      </div>
+      <p id="renkYok" class="hidden text-sm text-slate-500 py-6 text-center">Aramanıza uyan malzeme yok.</p>
+      <div class="mt-5 flex justify-end">
+        <button type="button" id="ileri1" disabled class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white font-semibold rounded-full px-7 py-3">Ölçülere geç →</button>
+      </div>
+    </section>
+
+    {# 2 — ölçüler #}
+    <section data-sayfa="2" class="hidden">
+      <div class="bg-white rounded-2xl border p-4 flex items-center gap-3 mb-4">
+        <span id="secRenk" class="w-12 h-12 rounded-xl border flex-none"></span>
+        <div class="min-w-0 flex-1"><div class="text-xs text-slate-500">Seçilen malzeme</div><div id="secAd" class="font-semibold truncate"></div></div>
+        <button type="button" data-adim="1" class="text-sm text-emerald-700 font-semibold">Değiştir</button>
+      </div>
+      <div class="bg-white rounded-2xl border">
+        <div class="hidden md:grid grid-cols-[1.3fr_1fr_1fr_.7fr_88px_36px] gap-3 px-4 pt-3 text-xs font-semibold text-slate-500 uppercase tracking-wide">
+          <span>Parça adı</span><span>Boy (mm)</span><span>En (mm)</span><span>Adet</span><span>Bant</span><span></span>
+        </div>
+        <div id="satirlar" class="divide-y"></div>
+        <div class="p-4 flex flex-wrap items-center gap-3 border-t">
+          <button type="button" id="satirEkle" class="border-2 border-dashed border-emerald-500 text-emerald-700 font-semibold rounded-xl px-4 py-2 text-sm hover:bg-emerald-50">＋ Parça ekle</button>
+          <span class="text-xs text-slate-500">Boy, desenin (damarın) yönüdür · {{ EK_OLCU[0] }}–{{ EK_OLCU[1] }} mm · Bant kutusunda bantlanacak kenarlara dokunun.</span>
+        </div>
+      </div>
+      {% if bantlar|length > 1 %}
+      <label class="block mt-4 text-sm">Kenar bandı
+        <select id="bantKod" class="mt-1 border rounded-lg px-3 py-2 bg-white w-full sm:w-72">{% for b in bantlar %}<option value="{{ b.kod }}">{{ b.ad }}</option>{% endfor %}</select></label>
+      {% else %}<input type="hidden" id="bantKod" value="{{ bantlar[0].kod if bantlar else '' }}">{% endif %}
+      <div class="mt-5 flex justify-between gap-3">
+        <button type="button" data-adim="1" class="border rounded-full px-6 py-3 font-semibold bg-white">← Renk</button>
+        <button type="button" id="ileri2" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-full px-7 py-3">Sonucu gör →</button>
+      </div>
+    </section>
+
+    {# 3 — sonuç #}
+    <section data-sayfa="3" class="hidden">
+      <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
+        {% for id, ad in (('sAdet', 'Parça'), ('sM2', 'Alan'), ('sBant', 'Kenar bandı'), ('sPlaka', 'Levha')) %}
+        <div class="bg-white rounded-2xl border p-4"><div class="text-xs text-slate-500">{{ ad }}</div><div id="{{ id }}" class="text-2xl font-bold text-slate-900 mt-1">—</div><div id="{{ id }}Alt" class="text-xs text-slate-500 mt-0.5"></div></div>
+        {% endfor %}
+      </div>
+      <div id="sUyari" class="hidden bg-amber-50 text-amber-800 rounded-xl px-4 py-3 mt-4 text-sm"></div>
+      <div class="bg-white rounded-2xl border mt-4 overflow-hidden">
+        <div class="px-4 py-3 font-semibold border-b flex items-center gap-3"><span id="sRenk" class="w-6 h-6 rounded-md border"></span><span id="sMalzeme"></span></div>
+        <ul id="sListe" class="divide-y text-sm"></ul>
+        <div class="px-4 py-4 bg-slate-50 flex items-center justify-between gap-3">
+          <div><div class="text-xs text-slate-500">Tutar</div><div id="sTutar" class="text-xl font-bold text-emerald-700"></div></div>
+          <button type="button" id="sepeteEkle" class="bg-slate-900 hover:bg-slate-800 text-white font-semibold rounded-full px-7 py-3">Sepete ekle</button>
+        </div>
+      </div>
+      <p class="text-xs text-slate-500 mt-3">Levha sayısı tahmindir; kesim makinesinin kendi yerleşimi farklı olabilir. Kesin fiyat ve teslim, sipariş onayında bildirilir.</p>
+      <div class="mt-5"><button type="button" data-adim="2" class="border rounded-full px-6 py-3 font-semibold bg-white">← Ölçüler</button></div>
+    </section>
+    {% endif %}
+  </div>
+
+  {# yan: sepetteki parçalar #}
+  <aside class="bg-white rounded-2xl border lg:sticky lg:top-20">
+    <div class="px-4 py-3 border-b flex items-center justify-between">
+      <div class="font-semibold flex items-center gap-2"><span class="w-8 h-8 rounded-lg bg-emerald-50 text-emerald-700 grid place-items-center">🛒</span>Sepetim</div>
+      <span class="text-xs bg-slate-100 rounded-full px-2 py-0.5">{{ ekstralar|length }} parça</span>
+    </div>
+    {% if ekstralar %}
+    <ul class="divide-y text-sm max-h-80 overflow-y-auto">
+      {% for e in ekstralar %}
+      <li class="px-4 py-3 flex items-start justify-between gap-3">
+        <div class="min-w-0"><div class="font-medium truncate">{{ e.adet }} × {{ e.ad }}</div>
+          <div class="text-xs text-slate-500">{{ "%g"|format(e.boy) }} × {{ "%g"|format(e.en) }} mm · {{ e.malzeme_ad }} · {{ e.bant_ad }}</div></div>
+        <form method="post" action="/magaza/ekstra/{{ e.id }}/sil"><button class="text-xs text-red-500 hover:underline" aria-label="{{ e.ad }} kaldır">Kaldır</button></form>
+      </li>
+      {% endfor %}
+    </ul>
+    <div class="p-4 border-t space-y-2">
+      <a href="/magaza/sepet" class="block text-center bg-emerald-600 hover:bg-emerald-700 text-white font-semibold rounded-full py-2.5">Sepete git</a>
+      <a href="/magaza/kesim" class="block text-center text-sm text-emerald-700 font-semibold">📐 Kesim özeti</a>
+    </div>
+    {% else %}
+    <div class="px-4 py-10 text-center text-sm text-slate-400"><div class="text-3xl mb-2">🛒</div>Sepetinizde parça yok<br><span class="text-xs">Ölçü girip sepete ekleyin</span></div>
+    {% endif %}
+  </aside>
+</div>
+
+<section class="mt-10 grid md:grid-cols-3 gap-4 text-sm">
+  <div class="bg-white rounded-2xl border p-5"><div class="font-semibold text-slate-900 mb-1">Malzeme ve renk</div><p class="text-slate-600">Kalınlığı ve rengi listeden seçin; ahşap desenli levhalarda parçanın boyu desen yönünde kesilir.</p></div>
+  <div class="bg-white rounded-2xl border p-5"><div class="font-semibold text-slate-900 mb-1">Milimetrik ölçü</div><p class="text-slate-600">Her parçanın boyunu, enini ve adedini girin; bantlanacak kenarları tek dokunuşla işaretleyin.</p></div>
+  <div class="bg-white rounded-2xl border p-5"><div class="font-semibold text-slate-900 mb-1">Önce sonucu görün</div><p class="text-slate-600">Kaç levha gittiğini ve kaç metre bant kullanıldığını sipariş vermeden önce görürsünüz.</p></div>
+</section>
+
+{% if malzemeler %}
+<script>
+(function () {
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const OLCU = {{ EK_OLCU|list|tojson }}, EN_COK = {{ PARCA_SATIR }};
+  const S = {adim: 1, mal: null, satirlar: []};
+  const ACIKLAMA = {1: 'Önce malzemeyi ve rengi seçin', 2: 'Parçaların ölçülerini ve bantlı kenarlarını girin', 3: 'Sonucu inceleyip sepete ekleyin'};
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
+  const sayi = v => parseFloat(String(v).replace(',', '.'));
+
+  function hata(m) { const h = $('#hata'); h.textContent = m || ''; h.classList.toggle('hidden', !m); if (m) h.scrollIntoView({block: 'center', behavior: 'smooth'}); }
+
+  function adimGit(n) {
+    if (n > 1 && !S.mal) return;
+    S.adim = n; hata('');
+    $$('[data-sayfa]').forEach(e => e.classList.toggle('hidden', +e.dataset.sayfa !== n));
+    $$('#adimlar .adim-no').forEach((e, i) => {
+      const no = i + 1;
+      e.className = 'adim-no w-9 h-9 rounded-full grid place-items-center font-bold ' +
+        (no === n ? 'bg-white text-emerald-800 shadow' : no < n ? 'bg-emerald-400 text-emerald-950' : 'bg-white/15');
+      e.textContent = no < n ? '✓' : no;
+    });
+    $('#adimAciklama').textContent = ACIKLAMA[n];
+    if (n === 2 && !S.satirlar.length) satirEkle();
+    window.scrollTo({top: 0, behavior: 'smooth'});
+  }
+  document.addEventListener('click', e => {
+    const b = e.target.closest('[data-adim]');
+    if (b) { const n = +b.dataset.adim; if (n < S.adim || (n === 2 && S.mal)) adimGit(n); else if (n === 3 && S.adim === 2) sonuc(); }
+  });
+
+  // 1 — renk
+  function suz() {
+    const q = $('#renkAra').value.toLocaleLowerCase('tr').trim(), kal = ($('.kal.bg-slate-900') || {dataset: {kal: ''}}).dataset.kal;
+    let n = 0;
+    $$('.renk').forEach(b => {
+      const uy = (!q || b.dataset.ad.toLocaleLowerCase('tr').includes(q)) && (!kal || b.dataset.kal === kal);
+      b.classList.toggle('hidden', !uy); n += uy;
+    });
+    $('#renkYok').classList.toggle('hidden', n > 0);
+  }
+  $('#renkAra').addEventListener('input', suz);
+  $$('.kal').forEach(b => b.addEventListener('click', () => {
+    $$('.kal').forEach(x => x.className = 'kal px-3 py-1.5 rounded-full text-sm border ' + (x === b ? 'bg-slate-900 text-white border-slate-900' : 'bg-white'));
+    suz();
+  }));
+  $$('.renk').forEach(b => b.addEventListener('click', () => {
+    S.mal = {kod: b.dataset.kod, ad: b.dataset.ad, renk: b.dataset.renk, doku: b.dataset.doku};
+    $$('.renk').forEach(x => { x.classList.toggle('border-emerald-600', x === b); x.classList.toggle('border-transparent', x !== b); x.querySelector('.secili').classList.toggle('hidden', x !== b); });
+    for (const id of ['#secRenk', '#sRenk']) { $(id).style.backgroundColor = S.mal.renk; $(id).className = $(id).className.replace(/ doku-\w+/g, '') + ' doku-' + S.mal.doku; }
+    $('#secAd').textContent = $('#sMalzeme').textContent = S.mal.ad;
+    $('#ileri1').disabled = false;
+  }));
+  $('#ileri1').addEventListener('click', () => adimGit(2));
+
+  // 2 — satırlar
+  const KENAR = [['ust', 'Üst', 'left-2 right-2 top-0 h-2.5'], ['alt', 'Alt', 'left-2 right-2 bottom-0 h-2.5'], ['sol', 'Sol', 'top-2 bottom-2 left-0 w-2.5'], ['sag', 'Sağ', 'top-2 bottom-2 right-0 w-2.5']];
+  function satirEkle() {
+    if (S.satirlar.length >= EN_COK) return hata('Bir seferde en çok ' + EN_COK + ' satır girilebilir');
+    S.satirlar.push({ad: '', boy: '', en: '', adet: 1, bant: {}}); ciz();
+    const son = $$('#satirlar [data-alan="boy"]').pop(); if (son && S.satirlar.length > 1) son.focus();
+  }
+  function ciz() {
+    $('#satirlar').innerHTML = S.satirlar.map((r, i) => `
+      <div class="p-4 grid grid-cols-2 md:grid-cols-[1.3fr_1fr_1fr_.7fr_88px_36px] gap-3 items-center" data-i="${i}">
+        <label class="col-span-2 md:col-span-1"><span class="md:hidden text-xs text-slate-500">Parça adı</span>
+          <input data-alan="ad" maxlength="60" value="${esc(r.ad)}" placeholder="ör. Raf" class="border rounded-lg px-3 py-2 w-full text-sm"></label>
+        <label><span class="md:hidden text-xs text-slate-500">Boy (mm)</span><input data-alan="boy" inputmode="decimal" value="${esc(r.boy)}" class="border rounded-lg px-3 py-2 w-full font-semibold"></label>
+        <label><span class="md:hidden text-xs text-slate-500">En (mm)</span><input data-alan="en" inputmode="decimal" value="${esc(r.en)}" class="border rounded-lg px-3 py-2 w-full font-semibold"></label>
+        <label><span class="md:hidden text-xs text-slate-500">Adet</span><input data-alan="adet" type="number" min="1" max="999" value="${esc(r.adet)}" class="border rounded-lg px-3 py-2 w-full font-semibold"></label>
+        <div><span class="md:hidden text-xs text-slate-500 block">Bant</span>
+          <div class="kenar-kutu relative w-[72px] h-14" role="group" aria-label="Bantlanacak kenarlar">
+            <div class="absolute inset-2.5 rounded-sm doku-${S.mal ? S.mal.doku : 'mat'} border border-slate-300 grid place-items-center text-[10px] text-slate-600" style="background-color:${S.mal ? S.mal.renk : '#f8fafc'}">${Object.values(r.bant).filter(Boolean).length || ''}</div>
+            ${KENAR.map(([k, ad, cls]) => `<button type="button" data-kenar="${k}" aria-pressed="${!!r.bant[k]}" aria-label="${ad} kenar bant" title="${ad}" class="absolute ${cls} rounded-full"></button>`).join('')}
+          </div></div>
+        <button type="button" data-sil class="justify-self-end w-9 h-9 rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-600" aria-label="Satırı sil">✕</button>
+      </div>`).join('');
+  }
+  $('#satirlar').addEventListener('input', e => {
+    const d = e.target.closest('[data-i]'), a = e.target.dataset.alan;
+    if (d && a) S.satirlar[+d.dataset.i][a] = e.target.value;
+  });
+  $('#satirlar').addEventListener('click', e => {
+    const d = e.target.closest('[data-i]'); if (!d) return;
+    const r = S.satirlar[+d.dataset.i], k = e.target.closest('[data-kenar]');
+    if (k) { r.bant[k.dataset.kenar] = !r.bant[k.dataset.kenar]; ciz(); }
+    else if (e.target.closest('[data-sil]')) { S.satirlar.splice(+d.dataset.i, 1); if (!S.satirlar.length) satirEkle(); else ciz(); }
+  });
+  $('#satirEkle').addEventListener('click', satirEkle);
+
+  function govde() {
+    const dolu = S.satirlar.filter(r => String(r.boy).trim() || String(r.en).trim());
+    if (!dolu.length) { hata('En az bir parçanın boyunu ve enini girin'); return null; }
+    for (const [i, r] of dolu.entries()) {
+      const b = sayi(r.boy), e = sayi(r.en);
+      if (!(b >= OLCU[0] && b <= OLCU[1] && e >= OLCU[0] && e <= OLCU[1])) { hata(`${i + 1}. parça: boy ve en ${OLCU[0]}–${OLCU[1]} mm arasında olmalı`); return null; }
+    }
+    return {malzeme: S.mal.kod, bant_kod: $('#bantKod').value, parcalar: dolu.map(r => ({ad: r.ad, boy: r.boy, en: r.en, adet: r.adet || 1, bant: r.bant}))};
+  }
+  async function gonder(yol, g) {
+    const r = await fetch(yol, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(g)});
+    const d = await r.json().catch(() => ({hata: 'Sunucu yanıt vermedi'}));
+    if (!r.ok || d.hata) throw new Error(d.hata || 'İşlem yapılamadı');
+    return d;
+  }
+  const tr = (n, k = 2) => Number(n).toLocaleString('tr-TR', {maximumFractionDigits: k});
+  async function sonuc() {
+    const g = govde(); if (!g) return;
+    const b = $('#ileri2'); b.disabled = true; b.textContent = 'Hesaplanıyor…';
+    try {
+      const o = await gonder('/magaza/parca/hesap', g);
+      $('#sAdet').textContent = o.adet; $('#sAdetAlt').textContent = o.satir + ' satır';
+      $('#sM2').textContent = tr(o.m2) + ' m²'; $('#sM2Alt').textContent = 'net parça alanı';
+      $('#sBant').textContent = tr(o.bant_m) + ' m'; $('#sBantAlt').textContent = o.bant_m ? 'bantlı kenar toplamı' : 'bantsız';
+      $('#sPlaka').textContent = o.plaka + ' plaka'; $('#sPlakaAlt').textContent = o.levha + ' · fire %' + tr(o.fire, 1) + ' · ' + o.yon;
+      const u = $('#sUyari'); u.classList.toggle('hidden', !o.sigmayan.length);
+      u.textContent = o.sigmayan.length ? 'Bu ölçüler levhaya sığmıyor, hesaba katılmadı: ' + o.sigmayan.join(', ') + ' mm. Siparişte firma sizinle görüşür.' : '';
+      $('#sListe').innerHTML = g.parcalar.map(p => {
+        const k = KENAR.filter(([a]) => p.bant[a]).map(x => x[1]).join(', ') || 'bantsız';
+        return `<li class="px-4 py-3 flex justify-between gap-3"><span><b>${esc(p.adet)} ×</b> ${esc(p.ad || 'Ek parça')}</span><span class="text-slate-500 text-right">${esc(p.boy)} × ${esc(p.en)} mm · ${k}</span></li>`;
+      }).join('');
+      $('#sTutar').textContent = o.tutar ? tr(o.tutar, 0) + ' ₺' : 'Fiyat sipariş onayında';
+      adimGit(3);
+    } catch (e) { hata(e.message); }
+    b.disabled = false; b.textContent = 'Sonucu gör →';
+  }
+  $('#ileri2').addEventListener('click', sonuc);
+  $('#sepeteEkle').addEventListener('click', async () => {
+    const g = govde(); if (!g) return adimGit(2);
+    const b = $('#sepeteEkle'); b.disabled = true;
+    try { const d = await gonder('/magaza/parca/ekle', g); location.href = d.url; } catch (e) { hata(e.message); b.disabled = false; }
+  });
+  adimGit(1);
+})();
+</script>
+{% endif %}
+{% endblock %}

@@ -17,7 +17,7 @@
 {% set slaytlar = [
   ('HAZIR KABİNLER', 'Hazır kabinler', 'ölçünüze göre', 'Komodin, gardırop, TV ünitesi, mutfak ve banyo dolapları. Birini seçin; ölçüsünü, rengini ve iç düzenini kendinize göre değiştirin.', 'Kabinleri keşfet', '#kabinler', 'from-slate-900 via-slate-800 to-emerald-900', 0),
   ('3B TASARIM', 'Dolabını kendin tasarla', 'sıfırdan', 'Boş bir gövdeyle başlayın: raf, bölme, kapak, çekmece ve arkalığı siz yerleştirin. Her adımı gerçekçi 3B görünümde izleyin.', 'Tasarlamaya başla', '/kabin/sifirdan', 'from-emerald-900 via-teal-800 to-slate-900', 1),
-  ('FASON KESİM', 'Parçanı ölçüye kestir', 'bandı dahil', 'Raf, yan panel, dolgu… Malzemeyi, eni, boyu ve bantlanacak kenarları seçin. Siparişten önce kaç plaka ve kaç metre bant gittiğini görün.', 'Ölçünü gir', '/magaza/sepet#ekparca', 'from-slate-800 via-stone-800 to-amber-900', 2),
+  ('FASON KESİM', 'Parçanı ölçüye kestir', 'bandı dahil', 'Raf, yan panel, dolgu… Malzemeyi, eni, boyu ve bantlanacak kenarları seçin. Siparişten önce kaç plaka ve kaç metre bant gittiğini görün.', 'Ölçünü gir', '/magaza/parca', 'from-slate-800 via-stone-800 to-amber-900', 2),
   ('KOLTUK', 'Fotoğraftan koltuk', 'tasarla', 'Beğendiğiniz koltuğun fotoğrafını yükleyin, boyunu yazın; kavisini ve ölçülerini ekranda ayarlayıp teklif isteyin.', 'Koltuğu tasarla', '/koltuk', 'from-indigo-950 via-slate-800 to-slate-900', 3),
 ] %}
 <section class="relative rounded-3xl overflow-hidden mb-10 select-none" aria-roledescription="carousel" aria-label="Tanıtım">
@@ -164,7 +164,7 @@
   </div>
   <div class="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">
     {% for ust, baslik, alt, dugme, bag, ikon in (
-      ('FASON KESİM', 'Parça kestir', 'Malzeme, en, boy ve bantlanacak kenarlar.', 'Ölçünü gir', '/magaza/sepet#ekparca', '✂'),
+      ('FASON KESİM', 'Parça kestir', 'Malzeme, en, boy ve bantlanacak kenarlar.', 'Ölçünü gir', '/magaza/parca', '✂'),
       ('KESİM ÖZETİ', 'Kaç plaka gider?', 'Levha ve desen yönünü seçin; plaka, bant, bağlantı sayısı.', 'Sepete git', '/magaza/sepet', '📐'),
       ('3B TASARIM', 'Dolabını tasarla', 'Boş gövdeden başlayıp kendi dolabınızı kurun.', 'Tasarlamaya başla', '/kabin/sifirdan', '◈'),
       ('KOLTUK', 'Koltuk tasarla', 'Fotoğraf + boy ile kavisli koltuk; teklif isteyin.', 'Koltuğu tasarla', '/koltuk', '🛋')) %}
