@@ -136,7 +136,7 @@
       <label><span class="et">En</span>
         <input id="gEn" inputmode="decimal" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 text-right font-semibold" placeholder="mm"></label>
       <label><span class="et">Adet</span>
-        <input id="gAdet" inputmode="numeric" value="1" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 text-right font-semibold"></label>
+        <input id="gAdet" inputmode="numeric" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 text-right font-semibold" placeholder="adet"></label>
       <div class="tam"><span class="et">Kenar bandı</span>
         <div class="mt-0.5 flex items-center gap-1">
           {% for kisa, ad in [('B1', 'Boy 1'), ('B2', 'Boy 2'), ('E1', 'En 1'), ('E2', 'En 2')] %}<label class="kenarSec relative" title="{{ ad }} kenarı bantlı"><input type="checkbox" class="gk" data-i="{{ loop.index0 }}" aria-label="{{ ad }}"><span>{{ kisa }}</span></label>{% endfor %}
@@ -414,8 +414,8 @@
     }
     const girisHata = m => { $('#girisHata').textContent = m || ''; $('#girisHata').classList.toggle('hidden', !m); };
     let sabit = null;                                         // düzenlemeye girerken formdaki seçimler (düzenleme bitince geri gelir)
-    function sifirla() {                                      // eklemeden sonra: ad, ölçü, adet, not ve bantlı kenarlar sıfırlanır;
-      $('#gAd').value = $('#gBoy').value = $('#gEn').value = $('#gNot').value = ''; $('#gAdet').value = 1;   // malzeme, bant kodu ve damar son seçimde kalır
+    function sifirla() {                                      // eklemeden sonra: ad, ölçü, adet, not ve bantlı kenarlar boşalır;
+      $('#gAd').value = $('#gBoy').value = $('#gEn').value = $('#gNot').value = $('#gAdet').value = '';      // malzeme, bant kodu ve damar son seçimde kalır
       document.querySelectorAll('.gk').forEach(c => c.checked = false); girisHata('');
       if (sabit) { $('#gMal').value = sabit.mal; $('#gDamar').value = sabit.damar; $('#gBant').value = sabit.bant; sabit = null; }
     }
@@ -433,6 +433,7 @@
     function ekle() {
       const r = formdan();
       if (!r.length_mm || !r.width_mm) { girisHata('Boy ve en girin'); $(!r.length_mm ? '#gBoy' : '#gEn').focus(); return; }
+      if (!r.qty) { girisHata('Adet girin'); $('#gAdet').focus(); return; }          // adet boş gelir: yanlışlıkla 1 yazılmasın
       if ([...document.querySelectorAll('.gk')].some(c => c.checked) && !$('#gBant').value) { girisHata('Bantlı kenar seçtiniz: bant kodunu da seçin'); $('#gBant').focus(); return; }
       r.length_mm = isNaN(+r.length_mm) ? r.length_mm : +r.length_mm; r.width_mm = isNaN(+r.width_mm) ? r.width_mm : +r.width_mm; r.qty = isNaN(+r.qty) || r.qty === '' ? r.qty : +r.qty;
       if (!$('#varsayilan').value && $('#gMal').value !== '') $('#varsayilan').value = $('#gMal').value;   // varsayılan boşsa satırın malzemesi varsayılan olur
