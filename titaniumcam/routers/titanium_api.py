@@ -57,16 +57,17 @@ def _dogrula(request, izin="kabin"):
     k = db.one("SELECT * FROM api_keys WHERE ozet=?", (anahtar_ozeti(yetki[7:].strip()),))
     if not k or k["revoked_at"]:
         return _hata("Yetkisiz", 401)
-    if not k[izin]:
-        return _hata("Bu anahtarın " + ("kabin" if izin == "kabin" else "kapak") + " izni yok", 403)
+    if izin and not k[izin]:
+        return _hata("Bu anahtarın " + {"kabin": "kabin", "kesim": "kesim siparişi"}.get(izin, "kapak") + " izni yok", 403)
     q, simdi = _HIZ[k["id"]], time.time()
     while q and simdi - q[0] > 60:
         q.popleft()
     if len(q) >= DAKIKA_LIMIT:
         return _hata("Dakikada en çok 120 istek", 429)
     q.append(simdi)
-    db.execute("UPDATE api_keys SET last_used_at=datetime('now') WHERE id=?", (k["id"],))
     istasyon = (request.headers.get("x-titanium-station") or "").strip()[:40]
+    db.execute("UPDATE api_keys SET last_used_at=datetime('now'), last_station=CASE WHEN ?<>'' THEN ? ELSE last_station END WHERE id=?",
+               (istasyon, istasyon, k["id"]))
     return k, istasyon
 
 
@@ -122,6 +123,16 @@ def _log(oid, istasyon, olay, note=""):
 # ══════════════════════════════════════════════════════════════════════════
 # Uçlar
 # ══════════════════════════════════════════════════════════════════════════
+@router.get(ONEK + "/ping")
+async def ping(request: Request):
+    """Bağlantıyı dene: geçerli her anahtar (izin türü aranmaz)."""
+    d = _dogrula(request, izin=None)
+    if isinstance(d, JSONResponse):
+        return d
+    from routers.kabin import firma_bilgisi
+    return {"ok": True, "server": f"{firma_bilgisi()['ad']} sipariş sistemi"}
+
+
 @router.get(ONEK + "/cabinet-orders")
 async def cabinet_orders(request: Request, status: str = "approved", unclaimed: int = 1, station: str = ""):
     d = _dogrula(request)
@@ -213,23 +224,30 @@ async def durum(request: Request, id_: str):
 # ══════════════════════════════════════════════════════════════════════════
 @router.get("/titaniumcam/api", response_class=HTMLResponse)
 async def y_api(request: Request):
-    keys = db.query("SELECT id, ad, onek, kapak, kabin, created_at, last_used_at, revoked_at "
+    keys = db.query("SELECT id, ad, onek, kapak, kabin, kesim, last_station, created_at, last_used_at, revoked_at "
                     "FROM api_keys ORDER BY id DESC")
     return templates.TemplateResponse(request, "api_anahtarlar.html", {
         "request": request, "keys": keys, "yeni": None, "onek": ONEK})
 
 
 @router.post("/titaniumcam/api/yeni", response_class=HTMLResponse)
-async def y_api_yeni(request: Request, ad: str = Form(""), kabin: str = Form(""), kapak: str = Form("")):
+async def y_api_yeni(request: Request, ad: str = Form(""), kabin: str = Form(""), kapak: str = Form(""), kesim: str = Form("")):
     anahtar = "tc_" + secrets.token_urlsafe(32)
-    db.execute("INSERT INTO api_keys (ad, onek, ozet, kapak, kabin) VALUES (?,?,?,?,?)",
+    db.execute("INSERT INTO api_keys (ad, onek, ozet, kapak, kabin, kesim) VALUES (?,?,?,?,?,?)",
                (ad.strip()[:60] or "TitaniumCam", anahtar[:10], anahtar_ozeti(anahtar),
-                1 if kapak else 0, 1 if kabin else 0))
-    keys = db.query("SELECT id, ad, onek, kapak, kabin, created_at, last_used_at, revoked_at "
+                1 if kapak else 0, 1 if kabin else 0, 1 if kesim else 0))
+    keys = db.query("SELECT id, ad, onek, kapak, kabin, kesim, last_station, created_at, last_used_at, revoked_at "
                     "FROM api_keys ORDER BY id DESC")
     # Anahtar yalnız bu cevapta görünür; bir daha gösterilmez
     return templates.TemplateResponse(request, "api_anahtarlar.html", {
         "request": request, "keys": keys, "yeni": anahtar, "onek": ONEK})
+
+
+@router.post("/titaniumcam/api/{kid}/izin")
+async def y_api_izin(kid: int, kabin: str = Form(""), kesim: str = Form("")):
+    """Var olan anahtarın izinlerini değiştirir (ör. kabin anahtarına kesim izni vermek)."""
+    db.execute("UPDATE api_keys SET kabin=?, kesim=? WHERE id=? AND revoked_at=''", (1 if kabin else 0, 1 if kesim else 0, kid))
+    return RedirectResponse("/titaniumcam/api", status_code=303)
 
 
 @router.post("/titaniumcam/api/{kid}/iptal")

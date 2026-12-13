@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Kesim siparişleri{% endblock %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div>
+    <h1>Kesim siparişleri</h1>
+    <p class="text-sm text-slate-500 mt-1 max-w-2xl">Online ebatlama. Onayladığınız sipariş atölyedeki TitaniumCam'in Ebatlama → Online havuz listesine düşer; optimizasyon ve makine dosyası orada yapılır.</p>
+  </div>
+  <a href="/titaniumcam/ebat/tanim" class="rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-medium hover:border-emerald-500">Malzemeler ve bantlar</a>
+</div>
+{% if mesaj %}<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-2.5 mb-5 text-sm font-medium">✓ {{ mesaj }}</div>{% endif %}
+{% if hata %}<div class="bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-2.5 mb-5 text-sm font-medium">⚠ {{ hata }}</div>{% endif %}
+{% if not tanim_var %}<div class="bg-amber-50 border border-amber-200 text-amber-800 rounded-lg px-4 py-2.5 mb-5 text-sm">Malzeme listesi boş: müşteriler kesim siparişi veremez. <a href="/titaniumcam/ebat/tanim" class="font-semibold underline">Malzemeleri girin</a>.</div>{% endif %}
+
+<nav class="flex gap-2 overflow-x-auto pb-1 mb-4 text-sm">
+  {% for k, ad in [('bekliyor', 'Onay bekleyen'), ('havuz', 'Onaylı · havuzda'), ('alindi', 'Atölyeye alınan'), ('iptal', 'İptal'), ('hepsi', 'Hepsi')] %}
+  <a href="?durum={{ k }}" class="flex-none rounded-full border px-3.5 py-1.5 font-medium {% if durum == k %}bg-slate-900 text-white border-slate-900{% else %}bg-white border-slate-200 text-slate-700{% endif %}">{{ ad }}{% if k != 'hepsi' and sayi.get(k) %} <span class="opacity-70">{{ sayi[k] }}</span>{% endif %}</a>
+  {% endfor %}
+</nav>
+
+<div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
+  <table class="w-full text-sm">
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr><th class="p-3 text-left">Sipariş</th><th class="p-3 text-left">Müşteri</th><th class="p-3 text-right">Satır</th><th class="p-3 text-right">Parça</th><th class="p-3 text-right">m²</th><th class="p-3 text-left">Bant (m)</th><th class="p-3 text-left">Denetim</th><th class="p-3 text-left">Durum</th></tr></thead>
+    <tbody>
+    {% for o in siparisler %}
+    <tr class="border-t border-slate-100 hover:bg-slate-50">
+      <td class="p-3"><a href="/titaniumcam/ebat/{{ o.id }}" class="font-semibold text-emerald-700 hover:underline">{{ o.order_no }}</a>{% if o.project %}<div class="text-xs text-slate-500">{{ o.project }}</div>{% endif %}</td>
+      <td class="p-3">{{ o.customer }}</td>
+      <td class="p-3 text-right tabular-nums">{{ o.ozet.satir }}</td><td class="p-3 text-right tabular-nums">{{ o.ozet.parca }}</td><td class="p-3 text-right tabular-nums">{{ '%.2f'|format(o.ozet.m2) }}</td>
+      <td class="p-3 text-xs">{% for b in o.ozet.bant %}{{ b.kod }}: {{ '%.1f'|format(b.metre) }}{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}</td>
+      <td class="p-3 text-xs font-semibold">{% if o.bozuk %}<span class="text-red-700">✕ Bozuk</span>{% elif o.uyarili %}<span class="text-amber-700">⚠ Uyarı</span>{% else %}<span class="text-emerald-700">✓ Hazır</span>{% endif %}</td>
+      <td class="p-3 text-xs">{{ o.durum }}</td>
+    </tr>
+    {% else %}<tr><td colspan="8" class="p-10 text-center text-slate-500">Bu listede sipariş yok.</td></tr>{% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

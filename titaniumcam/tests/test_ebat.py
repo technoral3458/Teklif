@@ -1,0 +1,405 @@
+"""Online ebatlama kabul testleri (belgedeki bölüm 10; örnek veriler uydurmadır).
+
+    python3 -m pytest tests/test_ebat.py -v
+"""
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+from concurrent.futures import ThreadPoolExecutor
+
+import pytest
+
+APP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, APP)
+HTTPS = {"x-forwarded-proto": "https"}
+A = "/api/titanium/v1"
+
+# Bölüm 5'teki örnek Levhalar ve Bantlar
+LEVHALAR = [("Beyaz", 18, 2800, 2070, 0), ("Beyaz", 8, 2800, 2070, 0), ("Meşe", 18, 2800, 2070, 1), ("Antrasit", 18, 3660, 1830, 0)]
+BANTLAR = ["0.4", "0.8", "1", "2", "PVC-1"]
+
+E1001 = {"project": "Gardırop", "note": "", "material": "Beyaz", "thickness_mm": 18, "lines": [
+    {"name": "Yan", "length_mm": 2100, "width_mm": 580, "qty": 2, "edges": ["0.8", "", "0.8", ""], "note": ""},
+    {"name": "Raf", "length_mm": 862, "width_mm": 560, "qty": 4, "edges": ["0.8", "", "", ""], "note": ""},
+    {"name": "Kapak", "material": "Meşe", "thickness_mm": 18, "length_mm": 2096, "width_mm": 446, "qty": 2,
+     "edges": ["1", "1", "1", "1"], "grain_locked": True, "note": "kulpsuz"},
+    {"name": "Arkalık", "thickness_mm": 8, "length_mm": 2090, "width_mm": 890, "qty": 1, "edges": ["", "", "", ""], "note": ""}]}
+E1002 = {"project": "", "note": "acil", "material": "Antrasit", "thickness_mm": 18, "lines": [
+    {"name": "Tezgah altı yan", "length_mm": 720, "width_mm": 560, "qty": 6, "edges": ["0.8", "", "", ""], "note": ""},
+    {"name": "Çekmece önü", "length_mm": 596, "width_mm": 176, "qty": 9, "edges": ["PVC-1", "PVC-1", "1", "1"], "note": ""}]}
+
+# Bölüm 9'daki denetim seti: (id, üst alanlar, satırlar, web'de beklenen: "bozuk" | "uyari" | "hazir")
+RAF = {"name": "Raf", "length_mm": 862, "width_mm": 560, "qty": 2, "edges": ["", "", "", ""]}
+YAN = {"name": "Yan", "length_mm": 2100, "width_mm": 580, "qty": 2, "edges": ["", "", "", ""]}
+PANO = {"name": "Pano", "length_mm": 1000, "width_mm": 2500, "qty": 1, "edges": ["", "", "", ""]}
+T = [("T-01", "Beyaz", None, [{**YAN, "edges": ["0.8", "", "0.8", ""]}], "bozuk"),
+     ("T-02", "Ceviz", 18, [YAN], "bozuk"),
+     ("T-03", "Beyaz", 18, [{**RAF, "qty": 2.5}], "bozuk"),
+     ("T-04", "Beyaz", 18, [{**RAF, "width_mm": 0}], "bozuk"),
+     ("T-05", "Beyaz", 18, [{**RAF, "edges": ["PVC 1", "", "", ""]}], "bozuk"),
+     ("T-06", "Beyaz", 18, [{**RAF, "edges": ["9", "", "", ""]}], "bozuk"),        # web: bant yalnız listeden
+     ("T-07", "Beyaz", 18, [{**RAF, "edges": [0, "", "", ""]}], "bozuk"),          # 0 bant kodudur, listede yok
+     ("T-08", "Beyaz", 18, [{**RAF, "edges": ["12", "", "", ""]}], "bozuk"),       # sayı kod 10'u geçemez
+     ("T-09", "Meşe", 18, [{**PANO, "grain_locked": True}], "uyari"),
+     ("T-10", "Meşe", 18, [{**PANO, "grain_locked": False}], "hazir"),
+     ("T-11", "Meşe", 18, [{**PANO, "grain_locked": "false"}], "bozuk"),           # yalnız JSON boolean
+     ("T-12", "Beyaz (Parlak)", 18, [YAN], "bozuk"),
+     ("T-13", "Beyaz", 18, [], "bozuk"),
+     ("T-14", "Beyaz", 18, [{**YAN, "thickness_mm": 0}], "bozuk")]
+
+
+@pytest.fixture(scope="module")
+def o():
+    from fastapi.testclient import TestClient
+    import config
+    import db
+    config.DB_PATH = db.DB_PATH = os.path.join(tempfile.mkdtemp(), "ebat.db")
+    db.init()
+    import main
+    a = TestClient(main.app)
+    assert a.post("/login", data={"username": "admin", "password": "admin123"}, follow_redirects=False).status_code == 303
+    veri = {"m_ad": [x[0] for x in LEVHALAR], "m_kal": [str(x[1]) for x in LEVHALAR], "m_boy": [str(x[2]) for x in LEVHALAR],
+            "m_en": [str(x[3]) for x in LEVHALAR], "m_suyuna": [str(x[4]) for x in LEVHALAR], "m_acik": ["1"] * 4,
+            "b_kod": BANTLAR, "b_aciklama": [""] * 5, "b_kal": [""] * 5, "b_renk": [""] * 5, "b_fiyat": [""] * 5, "b_acik": ["1"] * 5,
+            "bas": "15", "son": "15"}
+    r = a.post("/titaniumcam/ebat/tanim", data=veri, follow_redirects=False)
+    assert "mesaj=" in r.headers["location"], r.headers["location"]
+    m = TestClient(main.app)
+    m.post("/magaza/kayit", data={"full_name": "Deneme Mobilya", "username": "ebat@test.com", "password": "1234"})
+    return {"db": db, "app": main.app, "TC": TestClient, "admin": a, "musteri": m}
+
+
+def _anahtar(o, kesim=True, kabin=False):
+    r = o["admin"].post("/titaniumcam/api/yeni", data={"ad": "ebat", **({"kesim": "1"} if kesim else {}), **({"kabin": "1"} if kabin else {})})
+    return re.search(r'id="anahtar"[^>]*>(tc_[^<]+)<', r.text).group(1)
+
+
+def _h(k, ist="CNC-1"):
+    return {"Authorization": f"Bearer {k}", "X-Titanium-Station": ist, **HTTPS}
+
+
+def _gonder(o, govde):
+    r = o["musteri"].post("/magaza/ebat/gonder", json=govde)
+    assert r.status_code == 200, r.text
+    return r.json()["id"]
+
+
+def _onayli(o, govde=None):
+    oid = _gonder(o, govde or E1002)
+    r = o["admin"].post(f"/titaniumcam/ebat/{oid}/onayla", follow_redirects=False)
+    assert "mesaj=" in r.headers["location"], r.headers["location"]
+    return oid
+
+
+def _havuz(o, k):
+    r = o["TC"](o["app"]).get(A + "/cutting-orders?status=approved&unclaimed=1&station=CNC-1", headers=_h(k))
+    assert r.status_code == 200
+    return r
+
+
+def _claim(o, k, oid, ist="CNC-1"):
+    return o["TC"](o["app"]).post(f"{A}/cutting-orders/E-{oid}/claim", headers=_h(k, ist), json={"station": ist, "app": "TitaniumCam", "version": "2.0"})
+
+
+def _temizle(o):
+    o["db"].execute("UPDATE cutting_orders SET status='iptal' WHERE status<>'iptal'")
+
+
+# 1. Biçim ───────────────────────────────────────────────────────────────
+def test_bicim(o):
+    a, b = _onayli(o, E1001), _onayli(o, E1002)
+    r = _havuz(o, _anahtar(o))
+    assert not r.content.startswith(b"\xef\xbb\xbf") and r.headers["content-type"] == "application/json; charset=utf-8"
+    assert "content-encoding" not in r.headers
+    v = json.loads(r.content.decode("utf-8"))
+    assert list(v) == ["orders"] and [x["id"] for x in v["orders"]] == [f"E-{a}", f"E-{b}"]
+    s1, s2 = v["orders"]
+    assert re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\+03:00", s1["approved_at"]) and s1["order_no"] and s1["customer"] == "Deneme Mobilya"
+    for s, e in ((s1, E1001), (s2, E1002)):
+        assert {k: s[k] for k in ("project", "note", "material", "thickness_mm")} == {k: e[k] for k in ("project", "note", "material", "thickness_mm")}
+        assert s["lines"] == [{"line_no": i, **l} for i, l in enumerate(e["lines"], 1)]     # alan alan aynı
+    ham = r.content.decode("utf-8")
+    assert '"length_mm": 2100,' in ham and '"thickness_mm": 18,' in ham and '"qty": 2,' in ham    # sayılar sayı, tam sayılar noktasız
+    assert ham.count("grain_locked") == 1 and '"grain_locked": true' in ham                       # yalnız seçilmişse var
+    assert "material" not in s1["lines"][0] and "thickness_mm" not in s1["lines"][0]
+    assert "material" not in s1["lines"][3] and s1["lines"][3]["thickness_mm"] == 8
+    _temizle(o)
+
+
+# 2. Havuz ───────────────────────────────────────────────────────────────
+def test_havuz(o):
+    k = _anahtar(o)
+    taslak = o["musteri"].post("/magaza/ebat/kaydet", json=E1002).json()["id"]
+    bekleyen = _gonder(o, E1002)
+    ilk, ikinci, iptal, alinan = _onayli(o), _onayli(o), _onayli(o), _onayli(o)
+    o["db"].execute("UPDATE cutting_orders SET approved_at='2026-01-01 08:00:00' WHERE id=?", (ikinci,))   # daha eski onay
+    o["admin"].post(f"/titaniumcam/ebat/{iptal}/iptal")
+    assert _claim(o, k, alinan).status_code == 200
+    assert [x["id"] for x in _havuz(o, k).json()["orders"]] == [f"E-{ikinci}", f"E-{ilk}"]
+    assert taslak and bekleyen
+    assert _havuz(o, k).json()["orders"][0]["approved_at"] == "2026-01-01T08:00:00+03:00"
+    _temizle(o)
+    assert _havuz(o, k).json() == {"orders": []}
+
+
+# 3. Yetki ───────────────────────────────────────────────────────────────
+def test_yetki(o):
+    c = o["TC"](o["app"])
+    L = A + "/cutting-orders?status=approved&unclaimed=1"
+    k = _anahtar(o)
+    kabin = _anahtar(o, kesim=False, kabin=True)
+    cevaplar = [c.get(L, headers=HTTPS), c.get(L, headers={"Authorization": "Bearer yanlis", **HTTPS}), c.get(L, headers=_h(kabin))]
+    assert [r.status_code for r in cevaplar] == [401, 401, 403]
+    kid = o["db"].one("SELECT id FROM api_keys ORDER BY id DESC LIMIT 1")["id"]
+    iptal = _anahtar(o)
+    o["admin"].post(f"/titaniumcam/api/{kid + 1}/iptal")
+    cevaplar.append(c.get(L, headers=_h(iptal)))
+    assert cevaplar[-1].status_code == 401
+    for r in cevaplar:
+        assert isinstance(r.json(), dict) and r.json()["error"] and "cloudflare" not in r.text.lower()
+    assert c.get(L, headers={"Authorization": f"Bearer {k}"}).status_code == 403            # düz HTTP reddedilir
+    # ping: geçerli her anahtar; kesim izni sonradan verilebilir
+    assert c.get(A + "/ping", headers=_h(kabin)).json()["ok"] is True
+    assert c.get(A + "/ping", headers=HTTPS).status_code == 401
+    o["admin"].post(f"/titaniumcam/api/{kid}/izin", data={"kabin": "1", "kesim": "1"})
+    assert c.get(L, headers=_h(kabin)).status_code == 200
+    assert o["db"].one("SELECT ozet FROM api_keys WHERE id=?", (kid,))["ozet"] != kabin     # anahtar saklanmaz, özeti saklanır
+
+
+# 4. Claim ───────────────────────────────────────────────────────────────
+def test_claim(o):
+    k1, k2 = _anahtar(o), _anahtar(o)
+    oid = _onayli(o)
+    r = _claim(o, k1, oid)
+    assert r.status_code == 200 and r.json()["ok"] is True and r.json()["claimed_by"] == "CNC-1" and r.json()["claimed_at"].endswith("+03:00")
+    o["db"].execute("UPDATE cutting_orders SET claimed_at=datetime('now','localtime','-1 day') WHERE id=?", (oid,))
+    assert _claim(o, k1, oid).status_code == 200                                              # bir gün sonra da aynı istasyon
+    r = _claim(o, k2, oid, "CNC-2")
+    assert r.status_code == 409 and r.json() == {"ok": False, "error": "başka istasyon aldı", "claimed_by": "CNC-1"}
+    assert _claim(o, k2, oid, "CNC-1").status_code == 409                                    # aynı ad, başka anahtar: başka istasyon
+    c = o["TC"](o["app"])
+    assert c.post(f"{A}/cutting-orders/E-{oid}/claim", headers=_h(k1), json={"station": ""}).json() == {"error": "station required"}
+    assert c.post(f"{A}/cutting-orders/E-{oid}/claim", headers=_h(k1), json={}).status_code == 400
+    # iptal / onaysız / olmayan
+    iptal, bekleyen = _onayli(o), _gonder(o, E1002)
+    o["admin"].post(f"/titaniumcam/ebat/{iptal}/iptal")
+    assert (_claim(o, k1, iptal).status_code, _claim(o, k1, iptal).json()) == (404, {"error": "sipariş iptal edildi"})
+    assert _claim(o, k1, bekleyen).status_code == 404 and _claim(o, k1, 999999).status_code == 404
+    assert c.post(f"{A}/cutting-orders/abc/claim", headers=_h(k1), json={"station": "CNC-1"}).status_code == 404
+    # onaylı sipariş değişirse onay kalkar: claim 404
+    degisen = _onayli(o)
+    r = o["admin"].post(f"/titaniumcam/ebat/{degisen}/kaydet", json={**E1002, "note": "değişti"})
+    assert r.status_code == 200 and o["db"].one("SELECT status FROM cutting_orders WHERE id=?", (degisen,))["status"] == "bekliyor"
+    assert _claim(o, k1, degisen).status_code == 404
+    # kayıt: istasyon, zaman, IP
+    g = o["db"].one("SELECT * FROM cutting_order_log WHERE order_id=? AND olay='claim' ORDER BY id LIMIT 1", (oid,))
+    assert g["station"] == "CNC-1" and g["ip"] and g["created_at"] and g["key_id"]
+    _temizle(o)
+
+
+def test_claim_yarisi(o):
+    """İki istasyon aynı anda 50 siparişi almaya çalışır: her siparişte tam bir 200."""
+    k1, k2 = _anahtar(o), _anahtar(o)
+    idler = [_onayli(o) for _ in range(50)]
+    o["TC"](o["app"]).get(A + "/ping", headers=_h(k1))
+
+    def dene(a):
+        k, ist, oid = a
+        return oid, _claim(o, k, oid, ist).status_code
+    isler = [x for oid in idler for x in ((k1, "CNC-1", oid), (k2, "CNC-2", oid))]
+    with ThreadPoolExecutor(max_workers=8) as havuz:
+        sonuc = list(havuz.map(dene, isler))
+    for oid in idler:
+        kodlar = sorted(k for i, k in sonuc if i == oid)
+        assert kodlar == [200, 409], (oid, kodlar)
+    _temizle(o)
+
+
+# 5. Released + 6. Status ────────────────────────────────────────────────
+def test_geri_al_ve_status(o):
+    k1, k2 = _anahtar(o), _anahtar(o)
+    c = o["TC"](o["app"])
+    oid = _onayli(o)
+    assert _claim(o, k1, oid).status_code == 200 and _havuz(o, k1).json()["orders"] == []
+    o["admin"].post(f"/titaniumcam/ebat/{oid}/geri-al")                                      # yönetici: havuza geri al
+    assert [x["id"] for x in _havuz(o, k2).json()["orders"]] == [f"E-{oid}"]
+    assert _claim(o, k2, oid, "CNC-2").status_code == 200                                    # başka istasyon alabilir
+
+    def durum(k, ist, govde, hedef=None):
+        return c.post(f"{A}/cutting-orders/E-{hedef or oid}/status", headers=_h(k, ist), json={"station": ist, **govde})
+    assert durum(k2, "CNC-2", {"status": "uydurma"}).status_code == 400
+    r = durum(k2, "CNC-2", {"status": "rejected", "note": ""})
+    assert r.status_code == 400 and r.json() == {"error": "note required"}
+    assert durum(k1, "CNC-1", {"status": "nested"}).status_code == 409                       # başka istasyonun siparişi
+    assert durum(k2, "CNC-2", {"status": "nested"}, 999999).status_code == 404
+    for s in ("nested", "in_production", "done"):
+        assert durum(k2, "CNC-2", {"status": s}).json() == {"ok": True}
+        assert o["db"].one("SELECT production_status p FROM cutting_orders WHERE id=?", (oid,))["p"] == s
+    assert durum(k2, "CNC-2", {"status": "released"}).status_code == 200                     # havuza geri koyar
+    assert [x["id"] for x in _havuz(o, k1).json()["orders"]] == [f"E-{oid}"]
+    assert _claim(o, k1, oid).status_code == 200
+    assert durum(k1, "CNC-1", {"status": "rejected", "note": "levha yok"}).status_code == 200
+    s = o["db"].one("SELECT * FROM cutting_orders WHERE id=?", (oid,))
+    assert (s["status"], s["red_notu"]) == ("iptal", "levha yok") and _havuz(o, k1).json()["orders"] == []
+    # elle kapatma: "Alındı işaretle" kapalı atölye
+    elle = _onayli(o)
+    o["admin"].post(f"/titaniumcam/ebat/{elle}/kapat")
+    assert _havuz(o, k1).json()["orders"] == [] and _claim(o, k1, elle).status_code == 409
+    _temizle(o)
+
+
+# 7. Denetim ─────────────────────────────────────────────────────────────
+def _govde(mal, kal, satirlar):
+    return {"project": "", "note": "", "material": mal, "thickness_mm": kal, "lines": satirlar}
+
+
+@pytest.mark.parametrize("tid,mal,kal,satirlar,beklenen", T, ids=[t[0] for t in T])
+def test_denetim_form(o, tid, mal, kal, satirlar, beklenen):
+    d = o["musteri"].post("/magaza/ebat/denetle", json=_govde(mal, kal, satirlar)).json()
+    assert d["bozuk"] is (beklenen == "bozuk"), d
+    if beklenen != "bozuk":
+        assert d["uyarili"] is (beklenen == "uyari"), d
+    r = o["musteri"].post("/magaza/ebat/gonder", json=_govde(mal, kal, satirlar))
+    assert r.status_code == (400 if beklenen == "bozuk" else 200)                            # bozuk gönderilemez
+    if beklenen != "bozuk":
+        oid = r.json()["id"]
+        assert "mesaj=" in o["admin"].post(f"/titaniumcam/ebat/{oid}/onayla", follow_redirects=False).headers["location"]
+        _temizle(o)
+
+
+def test_denetim_excel_ve_onay(o):
+    from openpyxl import Workbook
+    import ebat as EB
+    wb = Workbook()
+    ws = wb.active
+    ws.append(list(EB.BASLIKLAR))
+    excel_seti = [t for t in T if t[0] not in ("T-01", "T-11", "T-13")]     # T-01 sipariş düzeyindedir (kalınlıksız varsayılan seçilemez); metin "false" ve satırsız sipariş Excel'de olmaz
+    for i, (_tid, mal, kal, satirlar, _b) in enumerate(excel_seti, 1):
+        s = satirlar[0]
+        ws.append([i, s["name"], mal, s.get("thickness_mm", kal), s["length_mm"], s["width_mm"], s["qty"], *s["edges"],
+                   {True: "✓", False: "✗"}.get(s.get("grain_locked")), ""])
+    b = io.BytesIO()
+    wb.save(b)
+    r = o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("liste.xlsx", b.getvalue())})
+    assert r.status_code == 200
+    d = o["musteri"].post("/magaza/ebat/denetle", json=_govde("Beyaz", 18, r.json()["lines"])).json()
+    for (tid, *_x, beklenen), s in zip(excel_seti, d["sorunlar"]):
+        assert bool(s["hata"]) is (beklenen == "bozuk"), (tid, s)
+        if beklenen != "bozuk":
+            assert bool(s["uyari"]) is (beklenen == "uyari"), (tid, s)
+    # bozuk satırlı sipariş yönetici tarafından da onaylanamaz: listeden bir malzeme kalkınca bekleyen sipariş bozulur
+    oid = _gonder(o, E1002)
+    o["db"].execute("UPDATE cutting_materials SET ad='Antrasit X' WHERE ad='Antrasit'")
+    r = o["admin"].post(f"/titaniumcam/ebat/{oid}/onayla", follow_redirects=False)
+    assert "hata=" in r.headers["location"] and o["db"].one("SELECT status s FROM cutting_orders WHERE id=?", (oid,))["s"] == "bekliyor"
+    assert "disabled" in o["admin"].get(f"/titaniumcam/ebat/{oid}").text.split('id="onayla"')[1][:80]
+    assert o["admin"].post(f"/titaniumcam/ebat/{oid}/kaydet", json={**E1002, "lines": [{**RAF, "qty": 0}]}).status_code == 400
+    o["db"].execute("UPDATE cutting_materials SET ad='Antrasit' WHERE ad='Antrasit X'")
+    # API çıktısında bozuk biçimde sipariş yok
+    for x in _havuz(o, _anahtar(o)).json()["orders"]:
+        assert x["lines"] and all(isinstance(l["qty"], int) and l["length_mm"] > 0 and len(l["edges"]) == 4 for l in x["lines"])
+    _temizle(o)
+
+
+def test_tanim_kurallari(o):
+    """Malzeme adı ve bant kodu kuralları (bölüm 7.2)."""
+    import ebat as EB
+    assert not EB.ad_gecerli("Beyaz (Parlak)") and not EB.ad_gecerli("=Beyaz") and not EB.ad_gecerli("A;B") and EB.ad_gecerli("Meşe Açık")
+    iyi = {"0.40": "0.4", "0,8 mm": "0.8", "1.0": "1", "0": "0", "PVC-1": "PVC-1", "10": "10"}
+    assert {k: EB.bant_kodu_tanim(k)[0] for k in iyi} == iyi
+    for kotu in ("PVC 1", "a,b", "Kenar-Ç", "_5", "-x", "ABCDEFGHIJKLM", "12", "no", "yok", "none", "nan", "null", "-", ""):
+        assert EB.bant_kodu_tanim(kotu)[1], kotu
+    assert EB.temiz("=+@ Yan (sol) {a}%;\tb\u2028c", 60) == "Yan sol a b c" and len(EB.temiz("x" * 500, 120)) == 120
+
+
+# 8. Hesap ───────────────────────────────────────────────────────────────
+def test_hesap(o):
+    d = o["musteri"].post("/magaza/ebat/denetle", json=E1001).json()
+    assert not d["bozuk"] and not d["uyarili"]
+    z = d["ozet"]
+    assert (z["satir"], z["parca"], z["m2"]) == (4, 9, 8.10)
+    assert {b["kod"]: b["metre"] for b in z["bant"]} == {"0.8": 9.048, "1": 10.408}
+
+
+# 9. Excel ───────────────────────────────────────────────────────────────
+def test_excel(o):
+    from openpyxl import Workbook, load_workbook
+    oid = _gonder(o, E1001)
+    r = o["admin"].get(f"/titaniumcam/ebat/{oid}/excel")
+    assert r.status_code == 200 and r.content.startswith(b"PK")
+    ws = load_workbook(io.BytesIO(r.content)).active
+    assert [c.value for c in ws[1]] == ["No", "Parça adı", "Malzeme", "Kalınlık", "Boy", "En", "Adet", "Bant Boy 1", "Bant Boy 2",
+                                        "Bant En 1", "Bant En 2", "Damar", "Not"]
+    assert [c.value for c in ws[4]] == [3, "Kapak", "Meşe", 18, 2096, 446, 2, "1", "1", "1", "1", "✓", "kulpsuz"]
+    # indirilen dosya geri yüklenince aynı satırlar
+    geri = o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("a.xlsx", r.content)}).json()["lines"]
+    yeni = _gonder(o, {**E1001, "lines": geri})
+    from routers import ebat as RE
+    assert RE.satirlar(yeni) == RE.satirlar(oid)
+    # malzeme + kalınlık başına ayrı dosya
+    ws = load_workbook(io.BytesIO(o["admin"].get(f"/titaniumcam/ebat/{oid}/excel?m=Beyaz&k=8").content)).active
+    assert ws.max_row == 2 and ws[2][1].value == "Arkalık"
+    # şablon: başlık sütun adından bulunur (sıra farklı olabilir); formül çalışmaz
+    wb = Workbook()
+    ws = wb.active
+    ws.append(["Adet", "En", "Boy", "Parça adı", "Bant Boy 1"])
+    ws.append([2, 580, 2100, "Yan", 0.8])
+    ws.append([1, 500, "=1000+100", "=HYPERLINK(\"http://x\")", None])
+    b = io.BytesIO()
+    wb.save(b)
+    l = o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("b.xlsx", b.getvalue())}).json()["lines"]
+    assert (l[0]["name"], l[0]["length_mm"], l[0]["width_mm"], l[0]["qty"], l[0]["edges"][0]) == ("Yan", 2100, 580, 2, "0.8")
+    assert l[1]["length_mm"] is None and l[1]["name"] is None                                 # formül değer üretmez
+    d = o["musteri"].post("/magaza/ebat/denetle", json=_govde("Beyaz", 18, l)).json()
+    assert not d["sorunlar"][0]["hata"] and d["sorunlar"][1]["hata"]
+    # sınırlar
+    assert o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("c.xlsx", b"PK" + b"0" * (2 * 1024 * 1024 + 1))}).status_code == 400
+    assert o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("d.xlsx", b"<html>")}).status_code == 400
+    assert o["TC"](o["app"]).post("/magaza/ebat/excel", files={"dosya": ("a.xlsx", r.content)}).status_code == 401
+    assert o["musteri"].get("/magaza/ebat/sablon.xlsx").content.startswith(b"PK")
+    _temizle(o)
+
+
+# 10. Hız sınırı ─────────────────────────────────────────────────────────
+def test_hiz_siniri(o):
+    k = _anahtar(o)
+    c = o["TC"](o["app"])
+    kodlar = [c.get(A + "/cutting-orders", headers=_h(k)).status_code for _ in range(121)]
+    assert kodlar[:120] == [200] * 120 and kodlar[120] == 429
+    r = c.get(A + "/cutting-orders", headers=_h(k))
+    assert r.status_code == 429 and r.json()["error"]
+
+
+# 11. Müşteri sayfaları, yetki ve regresyon ──────────────────────────────
+def test_musteri_ve_regresyon(o):
+    c = o["TC"](o["app"])
+    assert c.get("/magaza/ebat", follow_redirects=False).headers["location"].startswith("/magaza/giris")
+    assert c.post("/magaza/ebat/gonder", json=E1002).status_code == 401
+    oid = _gonder(o, E1002)
+    assert "Onay bekliyor" in o["musteri"].get("/magaza/ebat").text
+    assert o["musteri"].post("/magaza/ebat/kaydet", json={**E1002, "id": oid}).status_code == 400   # gönderilen sipariş değişmez
+    # başka müşteri göremez, değiştiremez
+    baska = o["TC"](o["app"])
+    baska.post("/magaza/kayit", data={"full_name": "Başka", "username": "baska@test.com", "password": "1234"})
+    assert baska.get(f"/magaza/ebat/{oid}", follow_redirects=False).status_code == 303
+    assert baska.post("/magaza/ebat/kaydet", json={**E1002, "id": oid}).status_code == 400
+    assert o["db"].one("SELECT order_no FROM cutting_orders WHERE id=?", (oid,))["order_no"] not in baska.get("/magaza/ebat").text
+    o["admin"].post(f"/titaniumcam/ebat/{oid}/onayla")
+    assert "Onaylandı" in o["musteri"].get("/magaza/ebat").text
+    k = _anahtar(o, kesim=True, kabin=True)
+    assert _claim(o, k, oid).status_code == 200
+    assert "Atölyeye alındı" in o["musteri"].get("/magaza/ebat").text
+    assert "Atölyeye alındı · CNC-1" in o["admin"].get(f"/titaniumcam/ebat/{oid}").text
+    assert o["musteri"].get(f"/magaza/ebat/{oid}").status_code == 200 and o["admin"].get("/titaniumcam/ebat?durum=alindi").status_code == 200
+    # gövde sınırı ve satır sınırı
+    assert o["musteri"].post("/magaza/ebat/denetle", content=b'{"x":"' + b"a" * (1024 * 1024) + b'"}',
+                             headers={"content-type": "application/json"}).status_code == 400
+    assert o["musteri"].post("/magaza/ebat/denetle", json=_govde("Beyaz", 18, [RAF] * 1001)).json()["bozuk"] is True
+    # kabin uçları değişmeden çalışır
+    assert c.get(A + "/cabinet-orders?status=approved&unclaimed=1", headers=_h(k)).json() == {"orders": []}
+    assert c.get(A + "/cabinet-orders", headers=HTTPS).status_code == 401
+    assert o["admin"].get("/titaniumcam/ebat/tanim").status_code == 200 and o["admin"].get("/titaniumcam/api").status_code == 200
+    _temizle(o)

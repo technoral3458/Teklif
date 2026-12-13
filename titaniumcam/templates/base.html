@@ -32,6 +32,7 @@
     ('', [
       ('/titaniumcam/admin', 'pano', 'Genel bakış', nav == '/titaniumcam/admin'),
       ('/titaniumcam/kabin', 'siparis', 'Siparişler', nav == '/titaniumcam/kabin' or nav.startswith('/titaniumcam/kabin/siparis')),
+      ('/titaniumcam/ebat', 'levha', 'Kesim siparişleri', nav.startswith('/titaniumcam/ebat')),
     ]),
     ('Katalog', [
       ('/titaniumcam/kabinler', 'kabin', 'Kabinler', nav.startswith('/titaniumcam/kabinler') and y_sekme != 'maliyet'),

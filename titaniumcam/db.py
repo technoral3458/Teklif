@@ -153,6 +153,75 @@ CREATE TABLE IF NOT EXISTS koltuk_proje (
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
 );
+-- Online ebatlama (routers/ebat.py): kesim siparişi → TitaniumCam Ebatlama havuzu
+CREATE TABLE IF NOT EXISTS cutting_orders (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_no TEXT DEFAULT '',
+    musteri TEXT NOT NULL,             -- müşteri hesabı (kullanıcı adı)
+    customer TEXT DEFAULT '',
+    project TEXT DEFAULT '',
+    material TEXT DEFAULT '',          -- varsayılan levha malzemesi
+    thickness_mm REAL,                 -- varsayılan kalınlık
+    note TEXT DEFAULT '',
+    status TEXT DEFAULT 'taslak',      -- taslak | bekliyor | onayli | iptal
+    taslak_json TEXT DEFAULT '',       -- taslakta ham satırlar (hatalı satır da saklanabilsin)
+    approved_at TEXT DEFAULT '',
+    claimed_by TEXT DEFAULT '',
+    claimed_key INTEGER DEFAULT 0,     -- alan istasyonun API anahtarı (aynı istasyon = aynı anahtar + aynı ad)
+    claimed_at TEXT DEFAULT '',
+    production_status TEXT DEFAULT '',
+    red_notu TEXT DEFAULT '',
+    created_at TEXT DEFAULT (datetime('now','localtime')),
+    updated_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS cutting_order_lines (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    line_no INTEGER NOT NULL,
+    name TEXT DEFAULT '',
+    material TEXT DEFAULT '',          -- satırın malzemesi (her zaman dolu yazılır; API'de siparişinkinden farklıysa gider)
+    thickness_mm REAL,
+    length_mm REAL NOT NULL,
+    width_mm REAL NOT NULL,
+    qty INTEGER NOT NULL,
+    edge_length_1 TEXT DEFAULT '',
+    edge_length_2 TEXT DEFAULT '',
+    edge_width_1 TEXT DEFAULT '',
+    edge_width_2 TEXT DEFAULT '',
+    grain_locked INTEGER,              -- NULL = levhaya göre (alan API'de gönderilmez)
+    note TEXT DEFAULT ''
+);
+CREATE INDEX IF NOT EXISTS ix_cutting_lines ON cutting_order_lines (order_id, line_no);
+CREATE TABLE IF NOT EXISTS cutting_materials (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ad TEXT NOT NULL,
+    kalinlik REAL NOT NULL,
+    levha_boy REAL NOT NULL,
+    levha_en REAL NOT NULL,
+    suyuna INTEGER DEFAULT 0,
+    acik INTEGER DEFAULT 1,
+    sira INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS cutting_edge_bands (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kod TEXT NOT NULL UNIQUE,
+    aciklama TEXT DEFAULT '',
+    kalinlik REAL DEFAULT 0,
+    renk TEXT DEFAULT '',
+    fiyat REAL DEFAULT 0,
+    acik INTEGER DEFAULT 1,
+    sira INTEGER DEFAULT 0
+);
+CREATE TABLE IF NOT EXISTS cutting_order_log (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    order_id INTEGER NOT NULL,
+    station TEXT DEFAULT '',
+    olay TEXT DEFAULT '',
+    note TEXT DEFAULT '',
+    ip TEXT DEFAULT '',
+    key_id INTEGER DEFAULT 0,
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
 -- Renk kartelası: levha renkleri / desenleri (routers/kartela.py). aktif=1 olanlar müşteriye açıktır
 CREATE TABLE IF NOT EXISTS kartela (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -244,6 +313,8 @@ MIGRATIONS = [
     ("koltuk_proje", "musteri_not", "TEXT DEFAULT ''"),
     ("koltuk_proje", "talep_at", "TEXT DEFAULT ''"),
     ("ekstra_parca", "mentese", "INTEGER DEFAULT 0"),
+    ("api_keys", "kesim", "INTEGER DEFAULT 0"),              # kesim (ebatlama) siparişleri izni
+    ("api_keys", "last_station", "TEXT DEFAULT ''"),
     ("ekstra_parca", "renk_kod", "TEXT DEFAULT ''"),         # karteladan seçilen renk ('' = yok)
     ("ekstra_parca", "renk_ad", "TEXT DEFAULT ''"),
     ("ekstra_parca", "proje", "TEXT DEFAULT ''"),            # ölçüye kesim projesinin adı ('' = tek parça)        # parça başına menteşe (kapak olarak kullanılacak parça)

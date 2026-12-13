@@ -54,6 +54,7 @@ from routers.stand import router as stand_router  # noqa: E402
 from routers.ekstra import router as ekstra_router  # noqa: E402
 from routers.kesim import router as kesim_router  # noqa: E402
 from routers.kartela import router as kartela_router  # noqa: E402
+from routers.ebat import router as ebat_router  # noqa: E402
 
 # Koltuk bölümü ek kütüphane (shapely) ister. Kurulu değilse site yine açılır; yalnız bu bölüm
 # "kütüphane eksik" uyarısı gösterir (çözüm: venv/bin/pip install -r requirements.txt).
@@ -76,6 +77,7 @@ app.include_router(stand_router)
 app.include_router(ekstra_router)
 app.include_router(kesim_router)
 app.include_router(kartela_router)
+app.include_router(ebat_router)
 if koltuk_router is not None:
     app.include_router(koltuk_router)
 else:
@@ -97,11 +99,11 @@ else:
 
 # Firma adı (Ayarlar → Firma) tüm şablonlarda {{ firma().ad }} olarak kullanılır
 import routers.auth_routes  # noqa: E402,F401
-import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand, routers.kesim, routers.kartela  # noqa: E402,F401
+import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand, routers.kesim, routers.kartela, routers.ebat  # noqa: E402,F401
 from routers.kabin import firma_bilgisi  # noqa: E402
 
 for _m in (routers.auth_routes, routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans,
-           routers.stand, routers.kesim, routers.kartela) + ((routers.koltuk,) if koltuk_router is not None else ()):
+           routers.stand, routers.kesim, routers.kartela, routers.ebat) + ((routers.koltuk,) if koltuk_router is not None else ()):
     _m.templates.env.globals["firma"] = firma_bilgisi
 
 # Ana sayfa = mağaza (müşteri vitrini). Yönetim: /login → /titaniumcam/kabin

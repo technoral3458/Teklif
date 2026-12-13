@@ -20,7 +20,9 @@
   <form method="post" action="/titaniumcam/api/yeni" class="bg-white rounded-xl shadow p-4 space-y-3 h-fit">
     <h2 class="font-semibold">Yeni anahtar</h2>
     <label class="block text-sm">Ad<input name="ad" placeholder="Atölye CNC-1" class="border rounded px-2 py-1.5 w-full"></label>
-    <input type="hidden" name="kabin" value="1">
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="kabin" value="1" checked class="w-4 h-4"> Kabin siparişleri</label>
+    <label class="flex items-center gap-2 text-sm"><input type="checkbox" name="kesim" value="1" class="w-4 h-4"> Kesim siparişleri (ebatlama)</label>
+    <p class="text-xs text-slate-500">Her atölye bilgisayarına ayrı anahtar verin: aynı siparişi iki bilgisayar alamasın.</p>
     <button class="bg-blue-600 text-white rounded-lg px-4 py-2 w-full">Oluştur</button>
   </form>
   <div class="lg:col-span-2 bg-white rounded-xl shadow overflow-x-auto">
@@ -30,8 +32,11 @@
       {% for k in keys %}
       <tr class="border-t {% if k.revoked_at %}text-slate-400{% endif %}">
         <td class="p-3">{{ k.ad }}</td><td class="p-3 font-mono text-xs">{{ k.onek }}…</td>
-        <td class="p-3 text-xs">{% if k.kabin %}kabin siparişleri{% endif %}</td>
-        <td class="p-3 text-xs">{{ k.last_used_at or '—' }}</td>
+        <td class="p-3 text-xs">{% if k.revoked_at %}{{ ['kabin' if k.kabin, 'kesim' if k.kesim]|select|join(', ') }}{% else %}
+          <form method="post" action="/titaniumcam/api/{{ k.id }}/izin" class="flex items-center gap-2">
+            <label class="flex items-center gap-1"><input type="checkbox" name="kabin" value="1" {% if k.kabin %}checked{% endif %} onchange="this.form.submit()"> kabin</label>
+            <label class="flex items-center gap-1"><input type="checkbox" name="kesim" value="1" {% if k.kesim %}checked{% endif %} onchange="this.form.submit()"> kesim</label></form>{% endif %}</td>
+        <td class="p-3 text-xs">{{ k.last_used_at or '—' }}{% if k.last_station %}<div class="text-slate-400">{{ k.last_station }}</div>{% endif %}</td>
         <td class="p-3 text-right">{% if k.revoked_at %}<span class="text-xs">iptal {{ k.revoked_at[:10] }}</span>{% else %}
           <form method="post" action="/titaniumcam/api/{{ k.id }}/iptal" onsubmit="return confirm('Anahtar iptal edilsin mi? TitaniumCam bağlantısı kesilir.')"><button class="text-red-600 text-xs border border-red-200 rounded px-2 py-1">İptal et</button></form>{% endif %}</td>
       </tr>
@@ -47,7 +52,13 @@
   <pre class="bg-slate-900 text-slate-100 rounded-lg p-3 overflow-x-auto text-xs">GET  {{ onek }}/cabinet-orders?status=approved&amp;unclaimed=1&amp;station=CNC-1
 POST {{ onek }}/cabinet-orders/K-1001/claim    {"station": "CNC-1", "app": "TitaniumCam", "version": "2.0"}
 POST {{ onek }}/cabinet-orders/K-1001/status   {"station": "CNC-1", "status": "in_production", "note": ""}
-     status: nested | in_production | done | released (released: havuza geri koyar)</pre>
+     status: nested | in_production | done | released (released: havuza geri koyar)
+
+GET  {{ onek }}/ping
+GET  {{ onek }}/cutting-orders?status=approved&amp;unclaimed=1&amp;station=CNC-1        (kesim izni olan anahtar)
+POST {{ onek }}/cutting-orders/E-1001/claim     {"station": "CNC-1", "app": "TitaniumCam", "version": "2.0"}
+POST {{ onek }}/cutting-orders/E-1001/status    {"station": "CNC-1", "status": "released", "note": ""}
+     status: nested | in_production | done | released | rejected (rejected: note zorunlu)</pre>
   <p class="text-slate-500 mt-2">Ayrıntı: repodaki <code>titaniumcam/docs/titanium_api.md</code>.</p>
 </div>
 {% endblock %}

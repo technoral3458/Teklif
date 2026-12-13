@@ -146,3 +146,40 @@ for s in istek("/cabinet-orders?status=approved&unclaimed=1&station=CNC-1")["ord
 ```
 
 API yalnız kabin (dolap) siparişlerini taşır.
+
+# Online ebatlama — kesim siparişleri
+
+Müşteri `/magaza/ebat` sayfasında kesim listesini girer (ya da Excel yükler), yönetici `/titaniumcam/ebat` sayfasında onaylar,
+TitaniumCam Ebatlama sayfası onaylı siparişleri buradan çeker. Optimizasyon ve makine dosyası TitaniumCam'de kalır.
+
+Anahtar: Yönetici → TitaniumCam API. Anahtarda **kesim** izni olmalı; her atölye bilgisayarına ayrı anahtar verin
+("aynı istasyon" = aynı anahtar + aynı istasyon adı). Hata gövdesi her zaman JSON nesnesidir: `{"error": "..."}`.
+
+| Uç | Açıklama |
+|---|---|
+| `GET /ping` | `{"ok": true, "server": "..."}` — geçerli her anahtar |
+| `GET /cutting-orders?status=approved&unclaimed=1&station=CNC-1` | Onaylı ve alınmamış siparişler, onay zamanına göre eskiden yeniye (en çok 200) |
+| `POST /cutting-orders/{id}/claim` | `{"station","app","version"}` → 200 alındı / 409 başka istasyon / 404 yok, iptal, onaysız / 400 `station required` |
+| `POST /cutting-orders/{id}/status` | `{"station","status","note"}` — `nested`, `in_production`, `done`, `released` (havuza geri), `rejected` (not zorunlu) |
+
+Sipariş kimliği `E-<numara>` biçimindedir ve değişmez. Satırda `material` / `thickness_mm` yalnız siparişinkinden farklıysa,
+`grain_locked` yalnız müşteri seçtiyse yer alır. Onaylı ama alınmamış sipariş yönetici tarafından değiştirilirse onay kalkar
+(yeniden onaylanana kadar `claim` 404 döner).
+
+## Örnek (curl)
+
+```bash
+S=https://<SITE>/api/titanium/v1; K=<ANAHTAR>
+curl -s -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" "$S/ping"
+curl -s -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" "$S/cutting-orders?status=approved&unclaimed=1&station=CNC-1"
+curl -s -X POST -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Content-Type: application/json; charset=utf-8" \
+     -d '{"station": "CNC-1", "app": "TitaniumCam", "version": "2.0"}' "$S/cutting-orders/E-1/claim"
+curl -s -X POST -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Content-Type: application/json; charset=utf-8" \
+     -d '{"station": "CNC-1", "status": "released", "note": ""}' "$S/cutting-orders/E-1/status"
+```
+
+## Güvenlik duvarı
+
+Site Cloudflare ya da benzeri bir duvarın arkasındaysa `/api/titanium/v1/*` yolu için tarayıcı sınamaları (Browser Integrity
+Check, Bot Fight Mode, JS / Managed Challenge) atlanmalıdır; TitaniumCam tarayıcı değildir. Bu kural sitenin panelinden elle
+yazılır; uygulama bunu yapamaz. Hız sınırı uygulamadadır (anahtar başına dakikada 120 istek, aşılırsa 429 JSON).

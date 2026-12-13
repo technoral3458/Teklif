@@ -1,0 +1,282 @@
+"""Online ebatlama: kesim siparişi satırlarının temizliği, denetimi, özeti, Excel ve API biçimi.
+
+Kurallar atölyedeki TitaniumCam'in sipariş denetimini izler: TitaniumCam bozuk satırlı siparişi hiç almaz ve
+bunu siteye bildirmez; bu yüzden aynı denetim burada yapılır ve bozuk sipariş gönderilemez / onaylanamaz.
+Web bazı yerlerde daha sıkıdır (malzeme ve bant yalnız firmanın listesinden, sayı bant kodu 0–10).
+
+Saf işlevler: veritabanına dokunmaz (routers/ebat.py çağırır).
+"""
+import io
+import math
+import re
+
+OLCU_EN_COK = 10000.0
+ADET_EN_COK = 10000
+KALINLIK_EN_COK = 200.0
+SATIR_EN_COK = 1000
+EXCEL_EN_COK = 2 * 1024 * 1024
+KAL_TOL = 0.01
+BANT_BICIM = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,11}$")
+BANTSIZ = {"", "-", "yok", "no", "none", "nan", "null"}
+KENARLAR = ("edge_length_1", "edge_length_2", "edge_width_1", "edge_width_2")
+KENAR_AD = ("Boy 1", "Boy 2", "En 1", "En 2")
+BASLIKLAR = ("No", "Parça adı", "Malzeme", "Kalınlık", "Boy", "En", "Adet",
+             "Bant Boy 1", "Bant Boy 2", "Bant En 1", "Bant En 2", "Damar", "Not")
+_YASAK = re.compile(r"[(){}%;  ]|[\x00-\x1f\x7f-\x9f]")
+
+
+def temiz(v, n):
+    """TitaniumCam'in metin temizliği: ( ) { } % ; ve kontrol karakterleri boşluk olur, boşluklar teke iner,
+    baştaki = + @ atılır, sınırdan uzunu kesilir."""
+    s = " ".join(_YASAK.sub(" ", str(v if v is not None else "")).split())
+    while s[:1] in ("=", "+", "@"):
+        s = s[1:].lstrip()
+    return s[:n].strip()
+
+
+def ad_gecerli(ad):
+    """Malzeme adı temizlikte değişmiyorsa geçerlidir (değişirse TitaniumCam'deki adla eşleşmez)."""
+    return bool(ad) and temiz(ad, 80) == ad
+
+
+def sayi(v):
+    """JSON sayısı ya da '400,5' gibi metin → float; olmuyorsa None. bool sayı değildir."""
+    if isinstance(v, bool) or v is None:
+        return None
+    try:
+        x = float(str(v).strip().replace(",", ".")) if not isinstance(v, (int, float)) else float(v)
+    except ValueError:
+        return None
+    return x if math.isfinite(x) else None
+
+
+def bicim(x):
+    """Tam sayıysa int, değilse float (JSON'da 2100, 400.5)."""
+    x = float(x)
+    return int(x) if x == int(x) else round(x, 3)
+
+
+def bant_kodu(v):
+    """Bant hücresi → (kod, hata). Bantsız '' döner. Sayı biçimli kod sadeleşir ('0.80', '0,8 mm' → '0.8').
+    Sayı kod 0–10 arasında olmalı (TitaniumCam 10'dan büyüğü sessizce bantsız sayar: burada hatadır)."""
+    if v is None or isinstance(v, bool):
+        return "", ("" if v is None else "Bant kodu geçersiz")
+    s = str(v).strip()
+    if isinstance(v, float) and v == int(v):
+        s = str(int(v))
+    if s.casefold() in BANTSIZ:
+        return "", ""
+    m = re.fullmatch(r"(\d+(?:[.,]\d+)?)\s*(?:mm)?", s, re.I)
+    if m:
+        x = float(m.group(1).replace(",", "."))
+        if x > 10:
+            return "", "Sayı bant kodu 10'dan büyük olamaz"
+        return str(bicim(x)), ""
+    if not BANT_BICIM.match(s):
+        return "", "Bant kodu geçersiz"
+    return s, ""
+
+
+def bant_kodu_tanim(v):
+    """Yöneticinin bant listesine girdiği kod → (kod, hata)."""
+    s = str(v or "").strip()
+    if s.casefold() in BANTSIZ:
+        return "", "Bu ad bantsız anlamına gelir; kod olamaz"
+    return bant_kodu(s)
+
+
+def malzeme_bul(malzemeler, ad, kalinlik):
+    """Listede ad (büyük/küçük harf duyarsız) + kalınlık (0,01 mm) eşleşen ilk satır."""
+    a = str(ad or "").strip().casefold()
+    for m in malzemeler:
+        if m["ad"].casefold() == a and kalinlik is not None and abs(float(m["kalinlik"]) - float(kalinlik)) <= KAL_TOL:
+            return m
+    return None
+
+
+def satir_coz(ham, sip_mal, sip_kal, malzemeler, bantlar):
+    """Ham satır (form / Excel / JSON) → (satır sözlüğü, hatalar, uyarılar).
+
+    ham: name, material, thickness_mm, length_mm, width_mm, qty, edges (4'lü) ya da edge_* alanları, grain_locked, note.
+    Satırda malzeme / kalınlık yoksa siparişinki geçerlidir. Çıkan satırda `material` / `thickness_mm` yalnız
+    siparişinkinden farklıysa doludur (API'de de öyle gider)."""
+    hata, uyari = [], []
+    boy, en = sayi(ham.get("length_mm")), sayi(ham.get("width_mm"))
+    if boy is None or en is None or not (0 < boy <= OLCU_EN_COK) or not (0 < en <= OLCU_EN_COK):
+        hata.append(f"Ölçü geçersiz (0–{OLCU_EN_COK:g} mm)")
+    q = sayi(ham.get("qty"))
+    if q is None or q != int(q) or not (1 <= q <= ADET_EN_COK):
+        hata.append("Adet geçersiz (tam sayı, 1–10000)")
+    mal = temiz(ham.get("material"), 80) or (sip_mal or "")
+    hk = ham.get("thickness_mm")
+    if hk in (None, ""):
+        kal = sip_kal
+    else:
+        kal = sayi(hk)
+        if kal is None or not (0 < kal <= KALINLIK_EN_COK):
+            hata.append("Kalınlık geçersiz")
+            kal = None
+    m = None
+    if not mal:
+        hata.append("Malzeme yok")
+    elif kal is None:
+        if not any("Kalınlık" in h for h in hata):
+            hata.append("Kalınlık yok")
+    else:
+        m = malzeme_bul(malzemeler, mal, kal)
+        if not m:
+            hata.append(f"Listede yok: {mal} {bicim(kal):g}")
+        else:
+            mal, kal = m["ad"], float(m["kalinlik"])          # yazım listedekiyle birebir aynı gider
+    hk_edges = ham.get("edges")
+    edges = list(hk_edges) if isinstance(hk_edges, (list, tuple)) else [ham.get(k) for k in KENARLAR]
+    edges = (edges + [None] * 4)[:4]
+    kodlar = []
+    tanimli = {b["kod"] for b in bantlar}
+    for ad, v in zip(KENAR_AD, edges):
+        kod, h = bant_kodu(v)
+        if h:
+            hata.append(f"{ad}: {h}")
+        elif kod and kod not in tanimli:
+            hata.append(f"{ad}: bant listede yok ({kod})")
+        kodlar.append(kod if not h else "")
+    g = ham.get("grain_locked")
+    if g not in (None, True, False):                          # metin "false" TitaniumCam'de doğru sayılır: kabul edilmez
+        hata.append("Damar seçimi geçersiz")
+        g = None
+    if m and boy and en and 0 < boy <= OLCU_EN_COK and 0 < en <= OLCU_EN_COK:
+        kilit = g if g is not None else bool(m["suyuna"])
+        L, W = float(m["levha_boy"]), float(m["levha_en"])
+        if not ((boy <= L and en <= W) or (not kilit and boy <= W and en <= L)):
+            uyari.append(f"Levhaya sığmıyor ({bicim(L):g} × {bicim(W):g}" + (", döndürülemez)" if kilit else ")"))
+    satir = {"name": temiz(ham.get("name"), 60), "material": mal, "thickness_mm": kal,
+             "length_mm": boy, "width_mm": en, "qty": int(q) if q is not None and q == int(q) else None,
+             "edges": kodlar, "grain_locked": g, "note": temiz(ham.get("note"), 120)}
+    return satir, hata, uyari
+
+
+def denetle(ham_satirlar, sip_mal, sip_kal, malzemeler, bantlar):
+    """Bütün satırlar → {"satirlar": [...], "sorunlar": [{"hata": [...], "uyari": [...]}], "hata": genel hata listesi,
+    "bozuk": bool, "uyarili": bool}."""
+    genel = []
+    if not isinstance(ham_satirlar, list) or not ham_satirlar:
+        genel.append("Satır yok")
+        ham_satirlar = []
+    if len(ham_satirlar) > SATIR_EN_COK:
+        genel.append(f"Bir siparişte en çok {SATIR_EN_COK} satır olabilir")
+        ham_satirlar = ham_satirlar[:SATIR_EN_COK]
+    satirlar, sorunlar = [], []
+    for h in ham_satirlar:
+        s, hata, uyari = satir_coz(h if isinstance(h, dict) else {}, sip_mal, sip_kal, malzemeler, bantlar)
+        satirlar.append(s)
+        sorunlar.append({"hata": hata, "uyari": uyari})
+    return {"satirlar": satirlar, "sorunlar": sorunlar, "hata": genel,
+            "bozuk": bool(genel) or any(x["hata"] for x in sorunlar), "uyarili": any(x["uyari"] for x in sorunlar)}
+
+
+def ozet(satirlar, bas=15.0, son=15.0):
+    """Satır, parça, m² ve bant kodu başına metre (TitaniumCam ile aynı hesap: kenar + baş payı + son payı)."""
+    parca, alan, bant = 0, 0.0, {}
+    for s in satirlar:
+        if not (s.get("length_mm") and s.get("width_mm") and s.get("qty")):
+            continue
+        parca += s["qty"]
+        alan += s["length_mm"] * s["width_mm"] * s["qty"] / 1e6
+        for i, kod in enumerate(s["edges"]):
+            if kod:
+                kenar = s["length_mm"] if i < 2 else s["width_mm"]
+                bant[kod] = bant.get(kod, 0.0) + (kenar + bas + son) * s["qty"] / 1000.0
+    return {"satir": len(satirlar), "parca": parca, "m2": round(alan, 2),
+            "bant": [{"kod": k, "metre": round(v, 3)} for k, v in sorted(bant.items())]}
+
+
+def api_satir(line_no, s, sip_mal, sip_kal):
+    """Veritabanı satırı → API satırı. material / thickness_mm yalnız siparişinkinden farklıysa, grain_locked yalnız
+    seçilmişse yer alır (alan yok = levhanın suyuna ayarı geçerli)."""
+    d = {"line_no": line_no, "name": s["name"] or ""}
+    baska_mal = bool(s["material"]) and s["material"] != sip_mal
+    if baska_mal:
+        d["material"] = s["material"]
+    if s["thickness_mm"] and (baska_mal or abs(float(s["thickness_mm"]) - float(sip_kal or 0)) > KAL_TOL):
+        d["thickness_mm"] = bicim(s["thickness_mm"])            # başka malzemede kalınlık her zaman yazılır
+    d.update(length_mm=bicim(s["length_mm"]), width_mm=bicim(s["width_mm"]), qty=int(s["qty"]),
+             edges=[str(k or "") for k in s["edges"]])
+    if s["grain_locked"] is not None:
+        d["grain_locked"] = bool(s["grain_locked"])
+    d["note"] = s["note"] or ""
+    return d
+
+
+# ── Excel ───────────────────────────────────────────────────────────────
+def _hucre(v):
+    """Excel'e yazılan metin: baştaki = + @ - formül olmasın."""
+    s = str(v or "")
+    return "'" + s if s[:1] in ("=", "+", "@", "-") else s
+
+
+def excel_yaz(satirlar):
+    """Satırlar → .xlsx baytları (TitaniumCam'in Dışa aktar → Excel biçimi). Damar: ✓ döndürülemez, ✗ döndürülebilir,
+    boş = levhaya göre."""
+    from openpyxl import Workbook
+    wb = Workbook()
+    ws = wb.active
+    ws.title = "Kesim listesi"
+    ws.append(list(BASLIKLAR))
+    for i, s in enumerate(satirlar, 1):
+        e = s["edges"]
+        ws.append([i, _hucre(s["name"]), _hucre(s["material"]), bicim(s["thickness_mm"]) if s["thickness_mm"] else None,
+                   bicim(s["length_mm"]), bicim(s["width_mm"]), int(s["qty"])]
+                  + [(e[j] if e[j] else None) for j in range(4)]
+                  + [{True: "✓", False: "✗"}.get(s["grain_locked"]), _hucre(s["note"]) or None])
+    for h in ("H", "I", "J", "K"):                            # bant kodları metin kalsın ("0.8" sayıya dönmesin)
+        for c in ws[h][1:]:
+            c.number_format = "@"
+    for h, w in zip("ABCDEFGHIJKLM", (5, 24, 18, 9, 9, 9, 7, 11, 11, 11, 11, 7, 28)):
+        ws.column_dimensions[h].width = w
+    b = io.BytesIO()
+    wb.save(b)
+    return b.getvalue()
+
+
+_BASLIK_ES = {"no": "no", "parça adı": "name", "parca adi": "name", "ad": "name", "malzeme": "material",
+              "kalınlık": "thickness_mm", "kalinlik": "thickness_mm", "boy": "length_mm", "en": "width_mm", "adet": "qty",
+              "bant boy 1": "e0", "bant boy 2": "e1", "bant en 1": "e2", "bant en 2": "e3", "damar": "grain", "not": "note"}
+
+
+def excel_oku(veri):
+    """.xlsx baytları → (ham satırlar, hata). Sütunlar başlık adından bulunur. Formül çalıştırılmaz (değer okunur)."""
+    if len(veri) > EXCEL_EN_COK:
+        return None, "Dosya en çok 2 MB olabilir"
+    if not veri.startswith(b"PK"):
+        return None, "Dosya .xlsx biçiminde olmalı"
+    try:
+        from openpyxl import load_workbook
+        wb = load_workbook(io.BytesIO(veri), data_only=True, read_only=True)
+        ws = wb.worksheets[0]
+        satirlar = list(ws.iter_rows(values_only=True, max_row=SATIR_EN_COK + 50))
+    except Exception:  # noqa: BLE001 — bozuk / şifreli dosya
+        return None, "Dosya okunamadı"
+    if not satirlar:
+        return None, "Dosya boş"
+    sutun = {}
+    for i, b in enumerate(satirlar[0]):
+        k = _BASLIK_ES.get(" ".join(str(b or "").split()).casefold().replace("i̇", "i"))
+        if k and k not in sutun:
+            sutun[k] = i
+    if not {"length_mm", "width_mm", "qty"} <= set(sutun):
+        return None, "Başlık satırında Boy, En ve Adet sütunları bulunamadı"
+    out = []
+    for r in satirlar[1:]:
+        al = lambda k: r[sutun[k]] if k in sutun and sutun[k] < len(r) else None  # noqa: E731
+        if all(al(k) in (None, "") for k in ("name", "length_mm", "width_mm", "qty")):
+            continue
+        d = str(al("grain") or "").strip().casefold()
+        g = True if d in ("✓", "✔", "x", "evet", "1", "true") else False if d in ("✗", "✘", "hayır", "hayir") else None
+        out.append({"name": al("name"), "material": al("material"), "thickness_mm": al("thickness_mm"),
+                    "length_mm": al("length_mm"), "width_mm": al("width_mm"), "qty": al("qty"),
+                    "edges": [al(f"e{i}") for i in range(4)], "grain_locked": g, "note": al("note")})
+        if len(out) > SATIR_EN_COK:
+            return None, f"En çok {SATIR_EN_COK} satır yüklenebilir"
+    if not out:
+        return None, "Dosyada satır yok"
+    return out, ""
