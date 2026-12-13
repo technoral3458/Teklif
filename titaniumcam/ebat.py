@@ -227,10 +227,11 @@ def excel_yaz(satirlar):
     ws = wb.active
     ws.title = "Kesim listesi"
     ws.append(list(BASLIKLAR))
+    say = lambda x: bicim(x) if isinstance(x, (int, float)) and not isinstance(x, bool) and math.isfinite(x) else None  # noqa: E731
     for i, s in enumerate(satirlar, 1):
         e = s["edges"]
-        ws.append([i, _hucre(s["name"]), _hucre(s["material"]), bicim(s["thickness_mm"]) if s["thickness_mm"] else None,
-                   bicim(s["length_mm"]), bicim(s["width_mm"]), int(s["qty"])]
+        ws.append([i, _hucre(s["name"]), _hucre(s["material"]), say(s["thickness_mm"]) or None,
+                   say(s["length_mm"]), say(s["width_mm"]), say(s["qty"])]
                   + [(e[j] if e[j] else None) for j in range(4)]
                   + [{True: "✓", False: "✗"}.get(s["grain_locked"]), _hucre(s["note"]) or None])
     for h in ("H", "I", "J", "K"):                            # bant kodları metin kalsın ("0.8" sayıya dönmesin)
@@ -261,6 +262,34 @@ def excel_oku(veri):
         satirlar = list(ws.iter_rows(values_only=True, max_row=SATIR_EN_COK + 50))
     except Exception:  # noqa: BLE001 — bozuk / şifreli dosya
         return None, "Dosya okunamadı"
+    return _liste_coz(satirlar)
+
+
+def liste_oku(veri):
+    """Yüklenen kesim listesi (.xlsx ya da .csv) → (ham satırlar, hata). CSV: ayraç ; , ya da sekme; UTF-8 ya da Windows-1254."""
+    import csv
+    if veri.startswith(b"PK"):
+        return excel_oku(veri)
+    if len(veri) > EXCEL_EN_COK:
+        return None, "Dosya en çok 2 MB olabilir"
+    try:
+        metin = veri.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        metin = veri.decode("cp1254", errors="replace")
+    if "\x00" in metin:
+        return None, "Dosya .xlsx ya da .csv biçiminde olmalı"
+    ilk = next((s for s in metin.splitlines() if s.strip()), "")
+    ayrac = ";" if ";" in ilk else ("\t" if "\t" in ilk else ",")
+    try:
+        satirlar = [tuple((h.strip().lstrip("=+@").strip() or None) for h in r)
+                    for r in csv.reader(io.StringIO(metin, newline=""), delimiter=ayrac)][:SATIR_EN_COK + 50]
+    except csv.Error:
+        return None, "Dosya okunamadı"
+    return _liste_coz(satirlar)
+
+
+def _liste_coz(satirlar):
+    """Başlık satırı + veri satırları (hücre değerleri) → (ham satırlar, hata)."""
     if not satirlar:
         return None, "Dosya boş"
     sutun = {}
@@ -276,7 +305,7 @@ def excel_oku(veri):
         if all(al(k) in (None, "") for k in ("name", "length_mm", "width_mm", "qty")):
             continue
         d = str(al("grain") or "").strip().casefold()
-        g = True if d in ("✓", "✔", "x", "evet", "1", "true") else False if d in ("✗", "✘", "hayır", "hayir") else None
+        g = True if d in ("✓", "✔", "x", "evet", "1", "true") else False if d in ("✗", "✘", "hayır", "hayir", "0", "false") else None
         out.append({"name": al("name"), "material": al("material"), "thickness_mm": al("thickness_mm"),
                     "length_mm": al("length_mm"), "width_mm": al("width_mm"), "qty": al("qty"),
                     "edges": [al(f"e{i}") for i in range(4)], "grain_locked": g, "note": al("note")})

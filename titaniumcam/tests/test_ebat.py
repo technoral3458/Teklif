@@ -627,3 +627,29 @@ def test_csv_yukle(o):
     assert r.status_code in (302, 303, 307, 401)
     assert "CSV yükle" in o["admin"].get("/titaniumcam/ebat/tanim").text
     assert "mesaj=" in _tanim_yaz(o, [(x[0], x[1], x[2], x[3], "", x[4], "") for x in LEVHALAR], [(b, "", "", "", "", "", "") for b in BANTLAR])
+
+
+def test_liste_indir_yukle(o):
+    """Formdaki liste indirilir ve aynı dosya (ya da CSV'si) geri yüklenir: satırlar aynı gelir."""
+    import ebat as EB
+    r = o["musteri"].post("/magaza/ebat/indir", json=E1001)
+    assert r.status_code == 200 and r.content.startswith(b"PK")
+    geri = o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("liste.xlsx", r.content, "application/octet-stream")}).json()["lines"]
+    assert [(x["name"], x["material"], x["length_mm"], x["width_mm"], x["qty"], x["edges"], x["grain_locked"]) for x in geri] == [
+        ("Yan", None, 2100, 580, 2, ["0.8", "", "0.8", ""], None), ("Raf", None, 862, 560, 4, ["0.8", "", "", ""], None),
+        ("Kapak", "Meşe", 2096, 446, 2, ["1", "1", "1", "1"], True), ("Arkalık", "Beyaz", 2090, 890, 1, ["", "", "", ""], None)]
+    d = o["musteri"].post("/magaza/ebat/denetle", json={**E1001, "lines": geri}).json()
+    assert not d["bozuk"] and d["ozet"] == o["musteri"].post("/magaza/ebat/denetle", json=E1001).json()["ozet"]
+    # bozuk satırlı liste de indirilir (taslak kaybolmasın)
+    assert o["musteri"].post("/magaza/ebat/indir", json={**E1001, "lines": [{"name": "X", "length_mm": "abc", "width_mm": None, "qty": ""}]}).status_code == 200
+    # CSV: Excel'in "CSV (noktalı virgül)" kaydı, Windows-1254, ondalık virgül
+    csv = ("No;Parça adı;Malzeme;Kalınlık;Boy;En;Adet;Bant Boy 1;Bant Boy 2;Bant En 1;Bant En 2;Damar;Not\r\n"
+           "1;Yan;;;2100;580;2;0,8;;0,8;;;\r\n2;Kapak;Meşe;18;2096,5;446;2;1;1;1;1;1;kulpsuz\r\n;;;;;;;;;;;;\r\n").encode("cp1254")
+    r = o["musteri"].post("/magaza/ebat/excel", files={"dosya": ("liste.csv", csv, "text/csv")})
+    assert r.status_code == 200, r.text
+    l = r.json()["lines"]
+    assert len(l) == 2 and (l[1]["name"], l[1]["material"], l[1]["grain_locked"], l[1]["note"]) == ("Kapak", "Meşe", True, "kulpsuz")
+    d = o["musteri"].post("/magaza/ebat/denetle", json={**E1001, "lines": l}).json()
+    assert not d["bozuk"], d["sorunlar"]
+    assert EB.liste_oku(b"a;b\r\n1;2\r\n")[1] and EB.liste_oku(b"\x00\x01\x02")[1]
+    assert o["TC"](o["app"]).post("/magaza/ebat/indir", json=E1001).status_code == 401

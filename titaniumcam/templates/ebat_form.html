@@ -51,36 +51,56 @@
   </div>
 
   {% if duzenlenir %}
-  {# ── tek satır giriş ── #}
+  {# ── tek satır giriş: ad, malzeme, ölçü, adet, bant, damar, not — geniş ekranda hepsi yan yana ── #}
+  <style>
+    #girisIzgara { display: grid; gap: .5rem; align-items: end; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+    #girisIzgara > * { grid-column: span 2; min-width: 0; }
+    #girisIzgara > .genis { grid-column: span 3; }
+    #girisIzgara > .tam { grid-column: 1 / -1; }
+    #girisIzgara input.g, #girisIzgara select.g, #girisIzgara #gEkle { height: 38px; padding-top: 0; padding-bottom: 0; }
+    @media (min-width: 1100px) {
+      #girisIzgara { grid-template-columns: minmax(0, 1.4fr) 132px 78px 78px 58px 224px 108px minmax(0, 1fr) auto; }
+      #girisIzgara > *, #girisIzgara > .genis, #girisIzgara > .tam { grid-column: auto; }
+    }
+    #girisIzgara .et { display: block; font-size: 11px; font-weight: 600; color: #64748b; text-transform: uppercase; white-space: nowrap; }
+    .kenarSec span { display: grid; place-items: center; min-width: 32px; height: 38px; padding: 0 5px; border: 1px solid #cbd5e1; border-radius: 7px;
+      font-size: 12px; font-weight: 700; color: #475569; background: #fff; cursor: pointer; user-select: none; }
+    .kenarSec input { position: absolute; opacity: 0; pointer-events: none; }
+    .kenarSec input:checked + span { background: #059669; border-color: #059669; color: #fff; }
+    .kenarSec input:focus-visible + span { outline: 2px solid #10b981; outline-offset: 1px; }
+  </style>
   <div class="bg-white rounded-xl border-2 border-emerald-600/70 p-3 sm:p-4 mb-4" id="giris">
-    <div class="grid grid-cols-2 sm:grid-cols-6 lg:grid-cols-12 gap-2 items-end">
-      <label class="col-span-2 sm:col-span-3 lg:col-span-3"><span class="text-[11px] font-semibold text-slate-500 uppercase">Ad</span>
+    <div id="girisIzgara">
+      <label class="genis"><span class="et">Ad</span>
         <input id="gAd" maxlength="60" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2.5 py-2" placeholder="Parça adı"></label>
-      <label class="col-span-2 sm:col-span-3 lg:col-span-3"><span class="text-[11px] font-semibold text-slate-500 uppercase">Malzeme</span>
-        <select id="gMal" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 bg-white"></select></label>
-      <label class="sm:col-span-2 lg:col-span-2"><span class="text-[11px] font-semibold text-slate-500 uppercase">Boy</span>
+      <label class="genis"><span class="et">Malzeme</span>
+        <select id="gMal" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-1.5 py-2 bg-white"></select></label>
+      <label><span class="et">Boy</span>
         <input id="gBoy" inputmode="decimal" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 text-right font-semibold" placeholder="mm"></label>
-      <label class="sm:col-span-2 lg:col-span-2"><span class="text-[11px] font-semibold text-slate-500 uppercase">En</span>
+      <label><span class="et">En</span>
         <input id="gEn" inputmode="decimal" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 text-right font-semibold" placeholder="mm"></label>
-      <label class="sm:col-span-2 lg:col-span-2"><span class="text-[11px] font-semibold text-slate-500 uppercase">Adet</span>
+      <label><span class="et">Adet</span>
         <input id="gAdet" inputmode="numeric" value="1" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2 py-2 text-right font-semibold"></label>
-      <div class="col-span-2 sm:col-span-6 lg:col-span-5"><span class="text-[11px] font-semibold text-slate-500 uppercase">Bant</span>
-        <div class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 border border-slate-300 rounded-lg px-2 py-1.5 min-h-[38px]">
-          {% for ad in ['Boy 1', 'Boy 2', 'En 1', 'En 2'] %}<label class="flex items-center gap-1 text-xs whitespace-nowrap cursor-pointer"><input type="checkbox" class="gk w-4 h-4 accent-emerald-600" data-i="{{ loop.index0 }}">{{ ad }}</label>{% endfor %}
-          <select id="gBant" class="g ml-auto border-0 bg-slate-100 rounded-md px-1.5 py-1 text-xs font-semibold" aria-label="Bant kodu"></select>
+      <div class="tam"><span class="et">Kenar bandı</span>
+        <div class="mt-0.5 flex items-center gap-1">
+          {% for kisa, ad in [('B1', 'Boy 1'), ('B2', 'Boy 2'), ('E1', 'En 1'), ('E2', 'En 2')] %}<label class="kenarSec relative" title="{{ ad }} kenarı bantlı"><input type="checkbox" class="gk" data-i="{{ loop.index0 }}" aria-label="{{ ad }}"><span>{{ kisa }}</span></label>{% endfor %}
+          <select id="gBant" class="g flex-1 min-w-0 border border-slate-300 rounded-lg px-1 py-[7px] text-xs font-semibold bg-white" aria-label="Bant kodu"></select>
         </div></div>
-      <label class="sm:col-span-2 lg:col-span-2"><span class="text-[11px] font-semibold text-slate-500 uppercase">Damar</span>
-        <select id="gDamar" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-1.5 py-2 bg-white">
+      <label class="genis"><span class="et">Damar</span>
+        <select id="gDamar" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-1 py-2 bg-white">
           <option value="">Levhaya göre</option><option value="1">Döndürme</option><option value="0">Döndürülebilir</option></select></label>
-      <label class="sm:col-span-2 lg:col-span-3"><span class="text-[11px] font-semibold text-slate-500 uppercase">Not</span>
+      <label class="genis"><span class="et">Not</span>
         <input id="gNot" maxlength="120" class="g mt-0.5 w-full border border-slate-300 rounded-lg px-2.5 py-2"></label>
-      <button type="button" id="gEkle" class="col-span-2 sm:col-span-2 lg:col-span-2 bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg px-6 py-2">＋ Ekle</button>
+      <button type="button" id="gEkle" class="tam bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg px-4 py-2 whitespace-nowrap">＋ Ekle</button>
     </div>
+    <div id="girisHata" class="hidden text-xs font-semibold text-red-700 mt-2" role="alert"></div>
     <p class="text-xs text-slate-500 mt-2"><b>Boy</b>, parçanın levha boyu (desen) yönündeki ölçüsüdür. Ölçüler <b>kesim ölçüsüdür</b>: bant kalınlığı düşülmez, yazdığınız ölçüde kesilir.
-      Boy 1 / Boy 2 boy boyunca, En 1 / En 2 en boyunca uzanan kenarlardır. Enter sonraki alana geçer, son alanda satırı ekler.</p>
+      <b>B1 / B2</b> boy boyunca, <b>E1 / E2</b> en boyunca uzanan kenarlardır (Boy 1, Boy 2, En 1, En 2). Enter sonraki alana geçer, son alanda satırı ekler.
+      Her eklemeden sonra bütün alanlar sıfırlanır: malzeme, bant ve damar bir sonraki parçaya taşınmaz.</p>
     <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
-      <label class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium cursor-pointer hover:border-emerald-500">Excel yükle<input type="file" id="xls" accept=".xlsx" class="hidden"></label>
-      {% if not yonetici %}<a href="/magaza/ebat/sablon.xlsx" class="text-emerald-700 font-medium hover:underline">Şablonu indir</a>{% endif %}
+      <label class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium cursor-pointer hover:border-emerald-500" title="Excel (.xlsx) ya da CSV">Liste yükle<input type="file" id="xls" accept=".xlsx,.csv,.txt,text/csv" class="hidden"></label>
+      <button type="button" id="indir" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:border-emerald-500" title="Tablodaki listeyi Excel olarak indir; aynı dosya geri yüklenebilir">Listeyi indir</button>
+      {% if not yonetici %}<a href="/magaza/ebat/sablon.xlsx" class="text-emerald-700 font-medium hover:underline">Boş şablon</a>{% endif %}
       <details class="basis-full"><summary class="cursor-pointer text-slate-600 font-medium select-none">Excel'den kopyala-yapıştır</summary>
         <textarea id="yapistir" rows="3" class="mt-2 w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs" placeholder="Excel'den satırları kopyalayıp buraya yapıştırın. Sütunlar: Ad, Boy, En, Adet, Bant Boy 1, Bant Boy 2, Bant En 1, Bant En 2 — ya da şablonun 13 sütunu."></textarea>
         <button type="button" id="yapistirEkle" class="mt-1 rounded-lg bg-slate-900 text-white px-3 py-1.5 font-semibold">Satırları ekle</button></details>
@@ -144,7 +164,8 @@
   if (!DZ) ['project', 'varsayilan', 'note'].forEach(k => $('#' + k).disabled = true);
   if (DZ) {
     $('#gMal').innerHTML = secenek('<option value="">Varsayılan</option>');
-    $('#gBant').innerHTML = T.bantlar.map(b => `<option value="${esc(b.kod)}">${esc(b.kod)}${b.aciklama ? ' · ' + esc(b.aciklama) : ''}</option>`).join('') || '<option value="">bant yok</option>';
+    $('#gBant').innerHTML = (T.bantlar.length === 1 ? '' : `<option value="">${T.bantlar.length ? 'Bant seç…' : 'bant yok'}</option>`) +
+      T.bantlar.map(b => `<option value="${esc(b.kod)}">${esc(b.kod)}${b.aciklama ? ' · ' + esc(b.aciklama) : ''}</option>`).join('');
   }
   const vars = () => T.malzemeler[$('#varsayilan').value] || null;
   const govde = () => { const m = vars(); return {id, project: $('#project').value, note: $('#note').value, material: m ? m.ad : '', thickness_mm: m ? m.kalinlik : null, lines: L}; };
@@ -200,16 +221,23 @@
               length_mm: $('#gBoy').value.trim().replace(',', '.'), width_mm: $('#gEn').value.trim().replace(',', '.'), qty: $('#gAdet').value.trim(),
               edges: [...document.querySelectorAll('.gk')].map(c => c.checked ? kod : ''), grain_locked: $('#gDamar').value === '' ? null : $('#gDamar').value === '1', note: $('#gNot').value.trim()};
     }
+    const girisHata = m => { $('#girisHata').textContent = m || ''; $('#girisHata').classList.toggle('hidden', !m); };
+    function sifirla() {                                      // her eklemeden sonra: hiçbir seçim sonraki parçaya taşınmaz
+      $('#gAd').value = $('#gBoy').value = $('#gEn').value = $('#gNot').value = ''; $('#gAdet').value = 1;
+      $('#gMal').value = ''; $('#gDamar').value = ''; $('#gBant').selectedIndex = 0;
+      document.querySelectorAll('.gk').forEach(c => c.checked = false); girisHata('');
+    }
     function ekle() {
       const r = formdan();
-      if (!r.length_mm || !r.width_mm) { $(!r.length_mm ? '#gBoy' : '#gEn').focus(); return; }
+      if (!r.length_mm || !r.width_mm) { girisHata('Boy ve en girin'); $(!r.length_mm ? '#gBoy' : '#gEn').focus(); return; }
+      if ([...document.querySelectorAll('.gk')].some(c => c.checked) && !$('#gBant').value) { girisHata('Bantlı kenar seçtiniz: bant kodunu da seçin'); $('#gBant').focus(); return; }
       r.length_mm = isNaN(+r.length_mm) ? r.length_mm : +r.length_mm; r.width_mm = isNaN(+r.width_mm) ? r.width_mm : +r.width_mm; r.qty = isNaN(+r.qty) || r.qty === '' ? r.qty : +r.qty;
       if (duzen >= 0) { L[duzen] = r; duzen = -1; $('#gEkle').textContent = '＋ Ekle'; }
       else { if (L.length >= V.satir_en_cok) return alert('Bir siparişte en çok ' + V.satir_en_cok + ' satır olabilir'); L.push(r); }
-      $('#gAd').value = $('#gBoy').value = $('#gEn').value = $('#gNot').value = ''; $('#gAdet').value = 1;   // malzeme, bant ve damar önceki seçimde kalır
-      degisti(); $('#gAd').focus();
+      sifirla(); degisti(); $('#gAd').focus();
     }
     $('#gEkle').addEventListener('click', ekle);
+    ['input', 'change'].forEach(o => $('#giris').addEventListener(o, () => girisHata('')));
     $('#giris').addEventListener('keydown', e => {
       if (e.key !== 'Enter' || !e.target.classList.contains('g')) return;
       e.preventDefault();
@@ -226,7 +254,7 @@
       $('#gAd').value = r.name; $('#gBoy').value = r.length_mm; $('#gEn').value = r.width_mm; $('#gAdet').value = r.qty; $('#gNot').value = r.note;
       $('#gMal').value = r.material ? T.malzemeler.findIndex(m => m.ad === r.material && Math.abs(m.kalinlik - (r.thickness_mm || 0)) < 0.011) : '';
       if ($('#gMal').selectedIndex < 0) $('#gMal').value = '';
-      const kod = r.edges.find(x => x) || $('#gBant').value; if ([...$('#gBant').options].some(o => o.value === kod)) $('#gBant').value = kod;
+      const kod = r.edges.find(x => x) || ''; $('#gBant').value = [...$('#gBant').options].some(o => o.value === kod) ? kod : $('#gBant').options[0].value; girisHata('');
       document.querySelectorAll('.gk').forEach((c, j) => c.checked = !!r.edges[j]);
       $('#gDamar').value = r.grain_locked === true ? '1' : r.grain_locked === false ? '0' : '';
       ciz(); $('#giris').scrollIntoView({block: 'center', behavior: 'smooth'}); $('#gBoy').focus();
@@ -255,11 +283,21 @@
       const fd = new FormData(); fd.append('dosya', f); e.target.value = '';
       const r = await fetch(V.yol.excel, {method: 'POST', body: fd}), o = await r.json().catch(() => ({hata: 'Dosya okunamadı'}));
       if (!r.ok) return alert(o.hata || 'Dosya okunamadı');
+      if (L.length && confirm('Tablodaki ' + L.length + ' satır silinip yerine dosyadaki ' + o.lines.length + ' satır gelsin mi?\n\nTamam: dosyadaki liste tablonun yerine geçer\nİptal: dosyadaki satırlar sona eklenir')) { L = []; duzen = -1; $('#gEkle').textContent = '＋ Ekle'; }
       if (L.length + o.lines.length > V.satir_en_cok) return alert('Bir siparişte en çok ' + V.satir_en_cok + ' satır olabilir');
       L.push(...o.lines.map(x => ({name: x.name || '', material: x.material || '', thickness_mm: x.thickness_mm == null || x.thickness_mm === '' ? null : x.thickness_mm,
         length_mm: x.length_mm == null ? '' : x.length_mm, width_mm: x.width_mm == null ? '' : x.width_mm, qty: x.qty == null ? '' : x.qty,
         edges: [0, 1, 2, 3].map(i => x.edges[i] == null ? '' : String(x.edges[i])), grain_locked: x.grain_locked === true ? true : x.grain_locked === false ? false : null, note: x.note || ''})));
       degisti();
+    });
+    $('#indir').addEventListener('click', async () => {       // tablodaki liste (kaydedilmemiş olsa da) → .xlsx; "Liste yükle" ile geri yüklenir
+      if (!L.length) return alert('Tabloda satır yok');
+      const r = await fetch(V.yol.indir, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(govde())});
+      if (!r.ok) return alert('Liste indirilemedi');
+      const u = URL.createObjectURL(await r.blob()), a = document.createElement('a');
+      const tr = {'ı': 'i', 'İ': 'I', 'ş': 's', 'Ş': 'S', 'ğ': 'g', 'Ğ': 'G', 'ü': 'u', 'Ü': 'U', 'ö': 'o', 'Ö': 'O', 'ç': 'c', 'Ç': 'C'};   // dosya adı ASCII: her tarayıcıda aynı kalsın
+      a.href = u; a.download = ($('#project').value.trim().replace(/[ıİşŞğĞüÜöÖçÇ]/g, c => tr[c]).replace(/[^A-Za-z0-9 ._-]+/g, '_').slice(0, 60) || 'kesim-listesi') + '.xlsx';
+      document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 2000);
     });
 
     async function yolla(yol, dugme) {

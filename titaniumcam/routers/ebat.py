@@ -224,7 +224,7 @@ async def m_form(request: Request, oid: int = 0):
               "thickness_mm": EB.bicim(o["thickness_mm"]) if o["thickness_mm"] else None, "lines": _ham(o),
               "tanim": _tanim_json(True), "duzenlenir": duzenlenir, "bas": bas, "son": son, "satir_en_cok": EB.SATIR_EN_COK,
               "yol": {"denetle": "/magaza/ebat/denetle", "kaydet": "/magaza/ebat/kaydet", "gonder": "/magaza/ebat/gonder",
-                      "excel": "/magaza/ebat/excel", "liste": "/magaza/ebat"}}))
+                      "excel": "/magaza/ebat/excel", "indir": "/magaza/ebat/indir", "liste": "/magaza/ebat"}}))
 
 
 @router.post("/magaza/ebat/denetle")
@@ -239,7 +239,7 @@ async def m_denetle(request: Request):
 
 @router.post("/magaza/ebat/excel")
 async def m_excel(request: Request):
-    """Yüklenen Excel → ham satırlar (tabloya eklenir; denetim formdaki gibi yapılır)."""
+    """Yüklenen Excel / CSV → ham satırlar (tabloya eklenir; denetim formdaki gibi yapılır)."""
     if not (_musteri(request) or request.state.user):
         return JSONResponse({"hata": "Giriş yapın"}, status_code=401)
     f = await request.form()
@@ -247,7 +247,7 @@ async def m_excel(request: Request):
     if not getattr(dosya, "filename", ""):
         return JSONResponse({"hata": "Dosya seçin"}, status_code=400)
     veri = await dosya.read(EB.EXCEL_EN_COK + 1)
-    ham, hata = EB.excel_oku(veri)
+    ham, hata = EB.liste_oku(veri)
     if hata:
         return JSONResponse({"hata": hata}, status_code=400)
     for h in ham:                                             # hücre değerleri JSON'a güvenle girsin
@@ -256,10 +256,29 @@ async def m_excel(request: Request):
                 h[k] = [("" if e is None else (e if isinstance(e, (int, float)) and not isinstance(e, bool) else str(e))) for e in x]
             elif not (x is None or isinstance(x, (bool, int, float))):
                 h[k] = str(x)
-        for i, e in enumerate(h["edges"]):                    # sayı hücresi: 0.8 → "0.8", 1.0 → "1"
+        for i, e in enumerate(h["edges"]):                    # sayı hücresi: 0.8 → "0.8", 1.0 → "1"; metin "0,8" → "0.8"
             if isinstance(e, (int, float)):
                 h["edges"][i] = str(EB.bicim(e))
+            elif e:
+                kod, hata_k = EB.bant_kodu(e)
+                h["edges"][i] = kod if kod and not hata_k else e
     return {"lines": ham}
+
+
+@router.post("/magaza/ebat/indir")
+async def m_indir(request: Request):
+    """Formdaki liste (kaydedilmemiş olsa da) → .xlsx. Aynı dosya "Liste yükle" ile geri yüklenir."""
+    yonetici = bool(request.state.user)
+    if not (_musteri(request) or yonetici):
+        return JSONResponse({"hata": "Giriş yapın"}, status_code=401)
+    v = await _govde(request)
+    if v is None:
+        return JSONResponse({"hata": "Geçersiz istek"}, status_code=400)
+    ust, d, _oz = _denetle(v, not yonetici)
+    liste = [{**s, "material": s["material"] if s["material"] != ust["material"] or s["thickness_mm"] != ust["thickness_mm"] else "",
+              "thickness_mm": s["thickness_mm"] if s["material"] != ust["material"] or s["thickness_mm"] != ust["thickness_mm"] else None}
+             for s in d["satirlar"]]
+    return Response(EB.excel_yaz(liste), media_type=XLSX, headers={"Content-Disposition": 'attachment; filename="kesim-listesi.xlsx"'})
 
 
 def _taslak_kaydet(cust, v):
@@ -605,7 +624,7 @@ async def y_siparis(request: Request, oid: int, mesaj: str = "", hata: str = "")
                  "tanim": _tanim_json(False), "duzenlenir": o["status"] != "iptal", "bas": bas, "son": son, "satir_en_cok": EB.SATIR_EN_COK,
                  "alinmis": bool(o["claimed_by"]), "onayli": o["status"] == "onayli",
                  "yol": {"denetle": "/titaniumcam/ebat/denetle", "kaydet": f"/titaniumcam/ebat/{oid}/kaydet", "gonder": "",
-                         "excel": "/magaza/ebat/excel", "liste": f"/titaniumcam/ebat/{oid}"}}})
+                         "excel": "/magaza/ebat/excel", "indir": "/magaza/ebat/indir", "liste": f"/titaniumcam/ebat/{oid}"}}})
 
 
 @router.post("/titaniumcam/ebat/denetle")
