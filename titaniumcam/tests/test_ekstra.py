@@ -219,6 +219,10 @@ def test_cekmece_ayari(o):
     assert (kap("sol")["kasa_bosluk_sol"], kap("sol")["kasa_bosluk_sag"]) == (18.0, 0) and "kapama" not in kap("sol")
     assert (kap("sag")["kasa_bosluk_sol"], kap("sag")["kasa_bosluk_sag"]) == (0, 18.0)
     assert (kap("iki")["kasa_bosluk_sol"], kap("iki")["kasa_bosluk_sag"]) == (18.0, 18.0)
+    # müşteri yan boşluğu kendisi girebilir (1–50 mm); sınır dışı değer yok sayılır
+    payli = lambda pay: cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": True, "kapama": "sol", "kapama_pay": pay}}, "musteri")["secenek"]  # noqa: E731
+    assert payli(32)["kasa_bosluk_sol"] == 32.0 and "kapama_pay" not in payli(32)
+    assert payli(80)["kasa_bosluk_sol"] == 18.0 and payli("x")["kasa_bosluk_sol"] == 18.0
     # dış çekmecede kapama yok sayılır
     assert cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": False, "kapama": "iki"}}, "musteri")["secenek"] == {"raytipi": "R1", "ic": False}
 

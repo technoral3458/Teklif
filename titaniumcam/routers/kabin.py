@@ -166,6 +166,7 @@ def arkalik_islemi(sablon, govde):
     return isl
 
 
+KAPAMA_EN_COK = 50.0
 KAPAMA_PAYI = 18.0        # iç çekmece yan kapama payı girilmemişse (mm)
 ARA_EN_COK = 40.0         # kulpsuz önler arasında bırakılabilecek en büyük boşluk (mm)
 
@@ -195,13 +196,17 @@ def cekmece_islemi(isl, rol):
     a = cekmece_ayar()
     sec = {k: v for k, v in (sec if isinstance(sec, dict) else {}).items() if not k.startswith("kasa_")}
     kapama = sec.pop("kapama", "")
+    try:                                                      # müşterinin girdiği yan boşluk (mm); motor sınırı 50
+        istenen = float(str(sec.pop("kapama_pay", "")).replace(",", "."))
+    except (TypeError, ValueError):
+        istenen = 0.0
     if not a["ic_acik"]:
         sec.pop("ic", None)
     if isl.get("tip") != "ray_kontrol":
         if a["kasa_malzeme"]:
             sec["kasa_malzeme"] = a["kasa_malzeme"]          # kalınlığı motor malzemeden alır
         if sec.get("ic") is True:
-            pay = a["ic_yan_bosluk"] or KAPAMA_PAYI
+            pay = istenen if 1 <= istenen <= KAPAMA_EN_COK else (a["ic_yan_bosluk"] or KAPAMA_PAYI)
             sec["kasa_bosluk_sol"] = pay if kapama in ("sol", "iki") else 0
             sec["kasa_bosluk_sag"] = pay if kapama in ("sag", "iki") else 0
     return {k: v for k, v in {**isl, "secenek": sec}.items() if k != "ara"}
