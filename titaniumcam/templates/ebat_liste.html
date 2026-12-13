@@ -9,6 +9,7 @@
     </div>
     {% if acik %}<a href="/magaza/ebat/yeni" class="bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-xl px-5 py-3">＋ Yeni kesim siparişi</a>{% endif %}
   </div>
+  {% if mesaj %}<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-2xl px-5 py-3 mb-4 font-medium">✓ {{ mesaj }}</div>{% endif %}
   {% if not acik %}<div class="bg-amber-50 text-amber-800 rounded-2xl px-5 py-4 mb-4">Malzeme listesi henüz hazır değil. Kısa süre sonra yeniden deneyin.</div>{% endif %}
   <div class="bg-white rounded-2xl border divide-y">
     {% for o in siparisler %}

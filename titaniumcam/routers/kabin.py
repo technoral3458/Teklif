@@ -889,6 +889,15 @@ async def kabin_siparis(request: Request, proje: str = Form(""), note: str = For
     ekstralar = EK.sepet_ekstralari(cust["username"])
     if not sepet and not ekstralar:
         return RedirectResponse("/magaza/sepet", status_code=303)
+    # ölçüye kesim projeleri kabin siparişine değil kesim siparişine gider (TitaniumCam'de Ebatlama havuzu)
+    from routers import ebat as RE
+    kesim_no = RE.ekstradan_siparis(cust, ekstralar)
+    if kesim_no:
+        ekstralar = EK.sepet_ekstralari(cust["username"])
+        if not sepet and not ekstralar:
+            from urllib.parse import quote
+            return RedirectResponse("/magaza/ebat?mesaj=" + quote("Kesim siparişiniz alındı: " + ", ".join(kesim_no) + ". Onaylandıktan sonra atölyeye gider."),
+                                    status_code=303)
     satirlar = []
     try:
         for t in sepet:                   # her dolap motordan yeniden geçer; satır başına yeni uid

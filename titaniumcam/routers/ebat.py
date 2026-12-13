@@ -180,7 +180,8 @@ async def m_liste(request: Request):
         o["durum"] = _musteri_durum(o)
         if o["status"] == "taslak":
             o["satir"] = len(_ham(o))
-    return templates.TemplateResponse(request, "ebat_liste.html", _ctx(request, cust, siparisler=rows, acik=bool(malzemeler(True))))
+    return templates.TemplateResponse(request, "ebat_liste.html", _ctx(request, cust, siparisler=rows, acik=bool(malzemeler(True)),
+                                                                      mesaj=request.query_params.get("mesaj", "")[:200]))
 
 
 @router.get("/magaza/ebat/sablon.xlsx")
@@ -314,6 +315,57 @@ async def m_sil(request: Request, oid: int):
         db.execute("DELETE FROM cutting_order_lines WHERE order_id=?", (oid,))
         db.execute("DELETE FROM cutting_orders WHERE id=?", (oid,))
     return RedirectResponse("/magaza/ebat", status_code=303)
+
+
+# ── "Ölçüye kesim" projeleri: sipariş verilince kesim siparişi olur (TitaniumCam'de Ebatlama havuzuna düşer) ──
+def _esle_malzeme(e, liste):
+    """Ek parçanın malzemesi → ebatlama listesindeki ad: önce kartela renginin adı, sonra malzeme adı / kodu
+    (aynı kalınlıkta). Bulunamazsa ad olduğu gibi kalır; yönetici onay ekranında "Listede yok" görür ve düzeltir."""
+    adaylar = [e.get("renk_ad"), e.get("malzeme_saf") or e.get("malzeme_ad"), e.get("malzeme")]
+    for ad in adaylar:
+        m = EB.malzeme_bul(liste, ad, e.get("kalinlik")) if ad else None
+        if m:
+            return m["ad"]
+    return EB.temiz(next((a for a in adaylar if a), ""), 80)
+
+
+def _esle_bant(kod, liste):
+    """Ek parçanın bant seçimi → ebatlama bant kodu (kod ya da açıklama eşleşirse). Eşleşmezse olduğu gibi kalır."""
+    ham = str(kod or "").strip()
+    for b in liste:
+        if ham.casefold() in (b["kod"].casefold(), (b["aciklama"] or "").casefold()):
+            return b["kod"]
+    k, h = EB.bant_kodu(ham)
+    return k if k and not h else ham[:30]
+
+
+def ekstradan_siparis(cust, ekstralar):
+    """Sepetteki ölçüye kesim projelerini (proje adı olan ek parçalar) kesim siparişine çevirir: proje başına bir sipariş,
+    durum "onay bekliyor". Kenarlar: sol / sağ → Boy 1 / Boy 2, üst / alt → En 1 / En 2. Döner: sipariş numaraları."""
+    mal, bnt = malzemeler(), bantlar()
+    projeler = {}
+    for e in ekstralar:
+        if e.get("proje"):
+            projeler.setdefault(e["proje"], []).append(e)
+    out = []
+    for proje, satir in projeler.items():
+        liste = []
+        for e in satir:
+            kod = _esle_bant(e.get("bant_kod"), bnt) if any(e["bant"].values()) else ""
+            liste.append({"name": EB.temiz(e["ad"], 60), "material": _esle_malzeme(e, mal), "thickness_mm": float(e["kalinlik"] or 0) or None,
+                          "length_mm": float(e["boy"]), "width_mm": float(e["en"]), "qty": int(e["adet"]),
+                          "edges": [kod if e["bant"].get(k) else "" for k in ("sol", "sag", "ust", "alt")], "grain_locked": None,
+                          "note": EB.temiz(" · ".join(x for x in (f"{e['mentese']} menteşe" if e.get("mentese") else "", e.get("aciklama") or "") if x), 120)})
+        oid = db.execute("INSERT INTO cutting_orders (musteri, customer, project, material, thickness_mm, status) VALUES (?,?,?,?,?,'bekliyor')",
+                         (cust["username"], EB.temiz(cust.get("full_name") or cust["username"], 120), EB.temiz(proje, 120),
+                          liste[0]["material"], liste[0]["thickness_mm"]))
+        no = f"EB{100000 + oid}"
+        db.execute("UPDATE cutting_orders SET order_no=? WHERE id=?", (no, oid))
+        _satir_yaz(oid, liste)
+        db.execute("DELETE FROM ekstra_parca WHERE musteri=? AND order_id=0 AND proje=?", (cust["username"], proje))
+        _log(oid, "", "olcuye-kesim", "sepetteki projeden")
+        out.append(no)
+    return out
 
 
 # ═══════════════════════════════════════════════════════════════════════

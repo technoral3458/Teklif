@@ -403,3 +403,35 @@ def test_musteri_ve_regresyon(o):
     assert c.get(A + "/cabinet-orders", headers=HTTPS).status_code == 401
     assert o["admin"].get("/titaniumcam/ebat/tanim").status_code == 200 and o["admin"].get("/titaniumcam/api").status_code == 200
     _temizle(o)
+
+
+# "Ölçüye kesim" projesi sipariş verilince kesim siparişi olur ────────────
+def test_olcuye_kesim_projesi(o):
+    from routers import ebat as RE, ekstra as EK
+    db = o["db"]
+    db.execute("INSERT INTO kartela (kod, ad, grup, doku, aktif) VALUES ('K-AN','Antrasit','MDF Lam','mat',1)")
+    db.execute("UPDATE cutting_edge_bands SET aciklama='PVC 0,80 mm' WHERE kod='0.8'")
+    ortak = {"malzeme": "MDF18", "malzeme_ad": "MDF Lam", "kalinlik": 18.0, "aciklama": "", "proje": "Mutfak"}
+    yaz = lambda **k: EK._yaz("ebat@test.com", {**ortak, **k, "bant_json": json.dumps(k["bant"])})  # noqa: E731
+    yaz(ad="Yan", en=560.0, boy=720.0, adet=6, bant={"sol": True}, bant_kod="PVC 0,80 mm", mentese=0, renk_kod="K-AN", renk_ad="Antrasit")
+    yaz(ad="Kapak", en=446.0, boy=700.0, adet=2, bant={"ust": True, "alt": True, "sol": True, "sag": True}, bant_kod="Bilinmeyen bant", mentese=2,
+        renk_kod="", renk_ad="")
+    r = o["musteri"].post("/kabin/siparis", data={"proje": "", "note": ""}, follow_redirects=False)
+    assert r.headers["location"].startswith("/magaza/ebat?mesaj=")                 # kabin siparişi oluşmaz
+    assert db.one("SELECT COUNT(*) n FROM cabinet_orders")["n"] == 0 and not EK.sepet_ekstralari("ebat@test.com")
+    s = db.one("SELECT * FROM cutting_orders ORDER BY id DESC LIMIT 1")
+    assert (s["status"], s["project"], s["material"], s["thickness_mm"]) == ("bekliyor", "Mutfak", "Antrasit", 18.0)
+    l = RE.satirlar(s["id"])
+    assert (l[0]["material"], l[0]["length_mm"], l[0]["width_mm"], l[0]["qty"], l[0]["edges"]) == ("Antrasit", 720.0, 560.0, 6, ["0.8", "", "", ""])
+    assert l[1]["material"] == "MDF Lam" and l[1]["note"] == "2 menteşe" and l[1]["edges"] == ["Bilinmeyen bant"] * 4
+    # eşleşmeyen malzeme / bant: yönetici görür, onaylayamaz; düzeltince onaylanır ve havuza düşer
+    d, _oz = RE.siparis_denetimi(s)
+    assert not d["sorunlar"][0]["hata"] and len(d["sorunlar"][1]["hata"]) == 5 and d["bozuk"]
+    assert "hata=" in o["admin"].post(f"/titaniumcam/ebat/{s['id']}/onayla", follow_redirects=False).headers["location"]
+    duz = [{**x, "material": "Antrasit", "edges": [e and "1" for e in x["edges"]] if i else x["edges"]} for i, x in enumerate(l)]
+    assert o["admin"].post(f"/titaniumcam/ebat/{s['id']}/kaydet", json={"project": "Mutfak", "note": "", "material": "Antrasit", "thickness_mm": 18,
+                                                                         "lines": duz}).status_code == 200
+    assert "mesaj=" in o["admin"].post(f"/titaniumcam/ebat/{s['id']}/onayla", follow_redirects=False).headers["location"]
+    hv = _havuz(o, _anahtar(o)).json()["orders"]
+    assert [x["id"] for x in hv] == [f"E-{s['id']}"] and hv[0]["lines"][1]["edges"] == ["1", "1", "1", "1"]
+    _temizle(o)
