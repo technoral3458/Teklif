@@ -167,6 +167,7 @@ def arkalik_islemi(sablon, govde):
 
 
 KAPAMA_EN_COK = 50.0
+IC_GERI_EN_COK, IC_YAN_EN_COK = 300.0, 100.0   # iç çekmece: önden geri / her yandan içeri (mm)
 KAPAMA_PAYI = 18.0        # iç çekmece yan kapama payı girilmemişse (mm)
 ARA_EN_COK = 40.0         # kulpsuz önler arasında bırakılabilecek en büyük boşluk (mm)
 
@@ -202,6 +203,14 @@ def cekmece_islemi(isl, rol):
         istenen = 0.0
     if not a["ic_acik"]:
         sec.pop("ic", None)
+    # iç çekmece yerleşimi (mm): önden geri çekme ve her yandan içeri alma — yalnız iç çekmecede, sınır içinde
+    for alan, ust in (("ic_geri", IC_GERI_EN_COK), ("ic_yan_pay", IC_YAN_EN_COK)):
+        try:
+            deger = float(str(sec.pop(alan, "")).replace(",", "."))
+        except (TypeError, ValueError):
+            continue
+        if sec.get("ic") is True and 0 <= deger <= ust:
+            sec[alan] = deger
     if isl.get("tip") != "ray_kontrol":
         if a["kasa_malzeme"]:
             sec["kasa_malzeme"] = a["kasa_malzeme"]          # kalınlığı motor malzemeden alır

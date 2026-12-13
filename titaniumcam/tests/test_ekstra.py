@@ -223,6 +223,11 @@ def test_cekmece_ayari(o):
     payli = lambda pay: cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": True, "kapama": "sol", "kapama_pay": pay}}, "musteri")["secenek"]  # noqa: E731
     assert payli(32)["kasa_bosluk_sol"] == 32.0 and "kapama_pay" not in payli(32)
     assert payli(80)["kasa_bosluk_sol"] == 18.0 and payli("x")["kasa_bosluk_sol"] == 18.0
+    # iç çekmece yerleşimi: önden geri ve yanlardan içeri yalnız iç çekmecede ve sınır içinde geçer
+    yer = lambda ic, **k: cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": ic, **k}}, "musteri")["secenek"]  # noqa: E731
+    assert (yer(True, ic_geri=40, ic_yan_pay=12)["ic_geri"], yer(True, ic_geri=40, ic_yan_pay=12)["ic_yan_pay"]) == (40.0, 12.0)
+    assert "ic_geri" not in yer(True, ic_geri=900) and "ic_yan_pay" not in yer(True, ic_yan_pay="x")
+    assert "ic_geri" not in yer(False, ic_geri=40, ic_yan_pay=12) and "ic_yan_pay" not in yer(False, ic_geri=40, ic_yan_pay=12)
     # dış çekmecede kapama yok sayılır
     assert cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": False, "kapama": "iki"}}, "musteri")["secenek"] == {"raytipi": "R1", "ic": False}
 

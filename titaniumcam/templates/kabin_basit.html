@@ -738,7 +738,11 @@ async function cekmeceSayfa(p) {
     ${icVar ? `<div><div class="etiket">Çekmece yeri</div>${seg('icyer', [['dis', 'Önde (görünür)'], ['ic', 'İçeride (kapak arkasında)']], ic0 ? 'ic' : 'dis')}
       <div class="text-xs text-slate-500 mt-1" id="icNot">${ic0 ? 'İç çekmecenin önüne sonradan kapak ekleyebilirsiniz.' : ''}</div></div>
     <div id="kapamaAlan" class="${ic0 ? '' : 'hidden'}"><div class="etiket">Yan kapama <span class="font-normal text-slate-400">kasa o yanda daralır</span></div>${seg('kapama', [['', 'Yok'], ['sol', 'Sol'], ['sag', 'Sağ'], ['iki', 'İki yan']], kapama0)}
-      <div id="kapamaPayAlan" class="mt-3 ${kapama0 ? '' : 'hidden'}"><div class="etiket"><span>Yan boşluk (mm)</span><span class="font-normal text-slate-400">1–50</span></div>${adim('kapama_pay', pay0, 1, 50, 1)}</div></div>` : ''}
+      <div id="kapamaPayAlan" class="mt-3 ${kapama0 ? '' : 'hidden'}"><div class="etiket"><span>Yan boşluk (mm)</span><span class="font-normal text-slate-400">1–50</span></div>${adim('kapama_pay', pay0, 1, 50, 1)}</div></div>
+    <div id="icYerAlan" class="grid grid-cols-2 gap-3 ${ic0 ? '' : 'hidden'}">
+      <div><div class="etiket"><span>Önden geri (mm)</span></div>${adim('ic_geri', p && p.ic ? p.ic_geri || 0 : 0, 0, 300, 5)}</div>
+      <div><div class="etiket"><span>Yanlardan içeri (mm)</span></div>${adim('ic_yan_pay', p && p.ic ? p.ic_yan_pay || 0 : 0, 0, 100, 1)}</div>
+      <div class="col-span-2 text-xs text-slate-500 -mt-1">Önden geri: çekmece önünün dolap önünden içeride durduğu mesafe. Yanlardan içeri: menteşe için her iki yandan bırakılan pay.</div></div>` : ''}
     ${kulpSecici(false, kulp0.yon, kulp0.yer)}
     <div id="araAlan" class="${kulp0.yon === 'yok' ? '' : 'hidden'}"><div class="etiket">Çekmeceler arası boşluk (mm) <span class="font-normal text-slate-400">parmak payı</span></div>${adim('ara', ara0, 0, 40, 1)}
       <div class="text-xs text-slate-500 mt-1">Kulpsuz çekmecede önü tutmak için. Bu dolaptaki üst üste bütün önlere uygulanır.</div></div>
@@ -748,7 +752,8 @@ async function cekmeceSayfa(p) {
   const topla = () => {
     const f = deger(); kulpGuncelle(f, false);
     const kulpsuz = f.kulpyon === 'yok';
-    const base = {sablon: sab, adet: f.n, secenek: {raytipi: ray.kod, ...(icVar ? {ic: f.icyer === 'ic', kapama: f.icyer === 'ic' ? f.kapama : '', ...(f.icyer === 'ic' && f.kapama ? {kapama_pay: f.kapama_pay} : {})} : {})}, kulp: kulpNesne(f),
+    const base = {sablon: sab, adet: f.n, secenek: {raytipi: ray.kod, ...(icVar ? {ic: f.icyer === 'ic', kapama: f.icyer === 'ic' ? f.kapama : '', ...(f.icyer === 'ic' && f.kapama ? {kapama_pay: f.kapama_pay} : {}),
+                                              ...(f.icyer === 'ic' ? {ic_geri: f.ic_geri, ic_yan_pay: f.ic_yan_pay} : {})} : {})}, kulp: kulpNesne(f),
                   ...(kulpsuz && f.ara >= 0 && f.ara !== ara0 ? {ara: f.ara} : {})};
     return p ? {tip: 'grup_duzenle', id: p.id, ...base} : {tip: 'ekle', tur: 'cekmece', ...base, noktalar: [[S.goz.x, S.goz.y]]};
   };
@@ -757,6 +762,7 @@ async function cekmeceSayfa(p) {
     if ($('araAlan')) $('araAlan').classList.toggle('hidden', deger().kulpyon !== 'yok');
     if ($('kapamaAlan')) $('kapamaAlan').classList.toggle('hidden', !icMi());
     if ($('kapamaPayAlan')) $('kapamaPayAlan').classList.toggle('hidden', !deger().kapama);
+    if ($('icYerAlan')) $('icYerAlan').classList.toggle('hidden', !icMi());
     if (icVar) {                                             // yer değişince raya yeniden bakılır
       const yeni = await rayBul(icMi());
       if (!$('onBilgi')) return;

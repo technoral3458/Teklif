@@ -699,7 +699,8 @@ async function cekmecePenceresi(duzenlenen) {
     ${kulpAlanlari()}
     <details class="border rounded-xl p-3"><summary class="text-sm font-medium cursor-pointer">Diğer ayarlar</summary>
       <div class="grid grid-cols-2 gap-2 mt-2">${sec('kmalzeme', malzemeler(), KASA.kod, 'Kasa malzemesi')}${say('kkal', KASA.kal, 'Kasa kalınlığı')}
-      ${say('kyuk', 0, 'Kasa yüksekliği (0 = ray)')}${say('kder', 0, 'Kasa derinliği (0 = ray)')}${say('ksol', 0, 'Yan boşluk sol')}${say('ksag', 0, 'Yan boşluk sağ')}
+      ${say('kyuk', 0, 'Kasa yüksekliği (0 = ray)')}${say('kder', 0, 'Kasa derinliği (0 = ray)')}${say('ksol', p0 ? p0.kasa_bosluk_sol || 0 : 0, 'Yan boşluk sol')}${say('ksag', p0 ? p0.kasa_bosluk_sag || 0 : 0, 'Yan boşluk sağ')}
+      ${say('icgeri', p0 ? p0.ic_geri || 0 : 0, 'İç çekmece: önden geri')}${say('icyan', p0 ? p0.ic_yan_pay || 0 : 0, 'İç çekmece: yanlardan içeri')}
       ${sec('malzeme', malzemeler(), 'MDF18', 'Başlık malzemesi')}</div></details>`;
   const topla = () => {
     const f = formDeger($('dlgSol'));
@@ -707,7 +708,8 @@ async function cekmecePenceresi(duzenlenen) {
             secenek: {ic: f.ic === '1', raytipi: f.ray, kasa_birlesim: f.birlesim, kasa_baglanti: f.baglanti, kanalli_taban: f.taban === '1',
                       taban_malzeme: f.tmalzeme, taban_kalinlik: f.tkal, taban_kanal_derinlik: f.tkanal, taban_alttan: f.talt,
                       kasa_malzeme: f.kmalzeme, kasa_kalinlik: f.kkal, kasa_yukseklik: f.kyuk, kasa_derinlik: f.kder,
-                      kasa_bosluk_sol: f.ksol, kasa_bosluk_sag: f.ksag, malzeme: f.malzeme}};
+                      kasa_bosluk_sol: f.ksol, kasa_bosluk_sag: f.ksag, malzeme: f.malzeme,
+                      ...(f.ic === '1' ? {ic_geri: f.icgeri, ic_yan_pay: f.icyan} : {})}};
   };
   const rayCiz = async (secili) => {
     const r = await istek('/islem', {islem: {tip: 'ray_kontrol', sablon: sab, secenek: {ic: (document.querySelector('[name=ic]') || {}).value === '1'}}, onizle: true});
