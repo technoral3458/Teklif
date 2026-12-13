@@ -117,6 +117,13 @@
     .kenarSec input { position: absolute; opacity: 0; pointer-events: none; }
     .kenarSec input:checked + span { background: #059669; border-color: #059669; color: #fff; }
     .kenarSec input:focus-visible + span { outline: 2px solid #10b981; outline-offset: 1px; }
+    .sd { display: inline-flex; align-items: center; gap: 5px; height: 34px; padding: 0 10px; margin-left: 4px; border: 1.5px solid #cbd5e1; border-radius: 8px;
+      background: #fff; color: #0f172a; font-size: 13px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+    .sd svg { width: 15px; height: 15px; flex: none; }
+    .sd:hover { border-color: #059669; color: #047857; background: #ecfdf5; }
+    .sd.sil { border-color: #fecaca; color: #b91c1c; } .sd.sil:hover { border-color: #dc2626; background: #fef2f2; color: #991b1b; }
+    .sd.vazgec { border-color: #059669; background: #059669; color: #fff; }
+    @media (max-width: 767px) { .sd span { display: none; } .sd { padding: 0 9px; height: 38px; } }
   </style>
   <div class="bg-white rounded-xl border-2 border-emerald-600/70 p-3 sm:p-4 mb-4" id="giris">
     <div id="girisIzgara">
@@ -160,10 +167,12 @@
         <th class="p-2 text-left w-8">No</th><th class="p-2 text-left">Ad</th><th class="p-2 text-left">Malzeme</th>
         <th class="p-2 text-right">Boy</th><th class="p-2 text-right">En</th><th class="p-2 text-right">Adet</th>
         <th class="p-2 text-center">Boy 1</th><th class="p-2 text-center">Boy 2</th><th class="p-2 text-center">En 1</th><th class="p-2 text-center">En 2</th>
-        <th class="p-2 text-left">Damar</th><th class="p-2 text-left">Not</th><th class="p-2 w-24"></th></tr></thead>
+        <th class="p-2 text-left">Damar</th><th class="p-2 text-left">Not</th><th class="p-2"></th></tr></thead>
       <tbody id="satirlar"></tbody>
     </table>
     <p id="bos" class="p-8 text-center text-slate-500">Henüz satır yok.</p>
+    <div id="geriAl" class="hidden border-t border-slate-200 bg-slate-50 px-3 py-2 text-sm flex items-center gap-3" role="status">
+      <span id="geriAlYazi" class="text-slate-700"></span><button type="button" id="geriAlDugme" class="sd" style="margin-left:0">Geri al</button></div>
   </div>
 
   {% if yonetici and gunluk %}
@@ -198,6 +207,9 @@
     length_mm: x.length_mm == null ? '' : x.length_mm, width_mm: x.width_mm == null ? '' : x.width_mm, qty: x.qty == null ? '' : x.qty,
     edges: [0, 1, 2, 3].map(i => (x.edges || [])[i] == null ? '' : String(x.edges[i])), grain_locked: x.grain_locked === true ? true : x.grain_locked === false ? false : null, note: x.note || ''}));
   let sorun = [], duzen = -1, kirli = false, id = V.id;
+  const svg = d => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${d}</svg>`;
+  const SIMGE = {kalem: svg('<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z"/>'), kopya: svg('<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V6a2 2 0 0 1 2-2h9"/>'),
+                 cop: svg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12"/><path d="M9 7V4h6v3"/>'), geri: svg('<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>')};
   if (!id && !L.length) try {                                 // girişten önce (misafirken) yazılmış liste
     const b = JSON.parse(localStorage.getItem('ebatBekleyen') || 'null');
     if (b && Array.isArray(b.lines) && b.lines.length) { V.project = b.project || ''; V.note = b.note || ''; V.material = b.material || ''; V.thickness_mm = b.thickness_mm; L = b.lines; kirli = true; }
@@ -234,7 +246,9 @@
         ${r.edges.map(e => `<td class="p-2 align-top text-center">${e ? `<span class="inline-block rounded bg-emerald-100 text-emerald-800 px-1.5 text-xs font-semibold">${esc(e)}</span>` : '<span class="text-slate-300">–</span>'}</td>`).join('')}
         <td class="p-2 align-top text-xs">${r.grain_locked === true ? 'döndürme' : r.grain_locked === false ? 'döner' : '<span class="text-slate-400">levhaya göre</span>'}</td>
         <td class="p-2 align-top text-xs text-slate-600">${esc(r.note)}</td>
-        <td class="p-2 align-top text-right whitespace-nowrap">${DZ ? `<button type="button" data-is="duzenle" class="px-1.5 text-slate-500 hover:text-emerald-700" title="Düzenle">✎</button><button type="button" data-is="kopya" class="px-1.5 text-slate-500 hover:text-emerald-700" title="Çoğalt">⧉</button><button type="button" data-is="sil" class="px-1.5 text-slate-500 hover:text-red-600" title="Sil">✕</button>` : ''}</td></tr>`;
+        <td class="p-2 align-top text-right whitespace-nowrap">${DZ ? (i === duzen ? `<button type="button" data-is="vazgec" class="sd vazgec" title="Düzenlemekten vazgeç">${SIMGE.geri}<span>Vazgeç</span></button>`
+          : `<button type="button" data-is="duzenle" class="sd" title="Bu satırı düzenle">${SIMGE.kalem}<span>Düzenle</span></button><button type="button" data-is="kopya" class="sd" title="Bu satırın aynısını ekle">${SIMGE.kopya}<span>Kopyala</span></button>`)
+          + `<button type="button" data-is="sil" class="sd sil" title="Bu satırı sil">${SIMGE.cop}<span>Sil</span></button>` : ''}</td></tr>`;
     }).join('');
   }
 
@@ -275,11 +289,23 @@
               edges: [...document.querySelectorAll('.gk')].map(c => c.checked ? kod : ''), grain_locked: $('#gDamar').value === '' ? null : $('#gDamar').value === '1', note: $('#gNot').value.trim()};
     }
     const girisHata = m => { $('#girisHata').textContent = m || ''; $('#girisHata').classList.toggle('hidden', !m); };
-    function sifirla() {                                      // her eklemeden sonra: hiçbir seçim sonraki parçaya taşınmaz
-      $('#gAd').value = $('#gBoy').value = $('#gEn').value = $('#gNot').value = ''; $('#gAdet').value = 1;
-      $('#gMal').value = ''; $('#gDamar').value = ''; $('#gBant').selectedIndex = 0;
+    let sabit = null;                                         // düzenlemeye girerken formdaki seçimler (düzenleme bitince geri gelir)
+    function sifirla() {                                      // eklemeden sonra: ad, ölçü, adet, not ve bantlı kenarlar sıfırlanır;
+      $('#gAd').value = $('#gBoy').value = $('#gEn').value = $('#gNot').value = ''; $('#gAdet').value = 1;   // malzeme, bant kodu ve damar son seçimde kalır
       document.querySelectorAll('.gk').forEach(c => c.checked = false); girisHata('');
+      if (sabit) { $('#gMal').value = sabit.mal; $('#gDamar').value = sabit.damar; $('#gBant').value = sabit.bant; sabit = null; }
     }
+    function duzenBitir() { duzen = -1; $('#gEkle').textContent = '＋ Ekle'; sifirla(); }
+    let silinen = null, geriSayac = 0;
+    function geriAlGoster(r, i) {
+      silinen = {r, i}; $('#geriAlYazi').textContent = `${i + 1}. satır silindi` + (r.name ? ` (${r.name})` : '') + '.'; $('#geriAl').classList.remove('hidden');
+      clearTimeout(geriSayac); geriSayac = setTimeout(() => { silinen = null; $('#geriAl').classList.add('hidden'); }, 8000);
+    }
+    $('#geriAlDugme').addEventListener('click', () => {
+      if (!silinen) return;
+      L.splice(Math.min(silinen.i, L.length), 0, silinen.r); if (duzen >= silinen.i) duzen++;
+      silinen = null; clearTimeout(geriSayac); $('#geriAl').classList.add('hidden'); degisti();
+    });
     function ekle() {
       const r = formdan();
       if (!r.length_mm || !r.width_mm) { girisHata('Boy ve en girin'); $(!r.length_mm ? '#gBoy' : '#gEn').focus(); return; }
@@ -302,9 +328,11 @@
     $('#satirlar').addEventListener('click', e => {
       const b = e.target.closest('[data-is]'); if (!b) return;
       const i = +b.closest('tr').dataset.i, r = L[i];
-      if (b.dataset.is === 'sil') { L.splice(i, 1); if (duzen === i) duzen = -1; else if (duzen > i) duzen--; return degisti(); }
-      if (b.dataset.is === 'kopya') { L.splice(i + 1, 0, JSON.parse(JSON.stringify(r))); return degisti(); }
-      duzen = i; $('#gEkle').textContent = '✓ Satırı güncelle';
+      if (b.dataset.is === 'vazgec') { duzenBitir(); return ciz(); }
+      if (b.dataset.is === 'sil') { L.splice(i, 1); if (duzen === i) duzenBitir(); else if (duzen > i) duzen--; geriAlGoster(r, i); return degisti(); }
+      if (b.dataset.is === 'kopya') { L.splice(i + 1, 0, JSON.parse(JSON.stringify(r))); if (duzen > i) duzen++; return degisti(); }
+      if (duzen < 0) sabit = {mal: $('#gMal').value, damar: $('#gDamar').value, bant: $('#gBant').value};
+      duzen = i; $('#gEkle').textContent = '✓ Güncelle';
       $('#gAd').value = r.name; $('#gBoy').value = r.length_mm; $('#gEn').value = r.width_mm; $('#gAdet').value = r.qty; $('#gNot').value = r.note;
       $('#gMal').value = r.material ? T.malzemeler.findIndex(m => m.ad === r.material && Math.abs(m.kalinlik - (r.thickness_mm || 0)) < 0.011) : '';
       if ($('#gMal').selectedIndex < 0) $('#gMal').value = '';
@@ -320,7 +348,7 @@
       const fd = new FormData(); fd.append('dosya', f); e.target.value = '';
       const r = await fetch(V.yol.excel, {method: 'POST', body: fd}), o = await r.json().catch(() => ({hata: 'Dosya okunamadı'}));
       if (!r.ok) return alert(o.hata || 'Dosya okunamadı');
-      if (L.length && confirm('Tablodaki ' + L.length + ' satır silinip yerine dosyadaki ' + o.lines.length + ' satır gelsin mi?\n\nTamam: dosyadaki liste tablonun yerine geçer\nİptal: dosyadaki satırlar sona eklenir')) { L = []; duzen = -1; $('#gEkle').textContent = '＋ Ekle'; }
+      if (L.length && confirm('Tablodaki ' + L.length + ' satır silinip yerine dosyadaki ' + o.lines.length + ' satır gelsin mi?\n\nTamam: dosyadaki liste tablonun yerine geçer\nİptal: dosyadaki satırlar sona eklenir')) { L = []; duzenBitir(); }
       if (L.length + o.lines.length > V.satir_en_cok) return alert('Bir siparişte en çok ' + V.satir_en_cok + ' satır olabilir');
       L.push(...o.lines.map(x => ({name: x.name || '', material: x.material || '', thickness_mm: x.thickness_mm == null || x.thickness_mm === '' ? null : x.thickness_mm,
         length_mm: x.length_mm == null ? '' : x.length_mm, width_mm: x.width_mm == null ? '' : x.width_mm, qty: x.qty == null ? '' : x.qty,
