@@ -228,6 +228,10 @@ def test_cekmece_ayari(o):
     assert (yer(True, ic_geri=40, ic_yan_pay=12)["ic_geri"], yer(True, ic_geri=40, ic_yan_pay=12)["ic_yan_pay"]) == (40.0, 12.0)
     assert "ic_geri" not in yer(True, ic_geri=900) and "ic_yan_pay" not in yer(True, ic_yan_pay="x")
     assert "ic_geri" not in yer(False, ic_geri=40, ic_yan_pay=12) and "ic_yan_pay" not in yer(False, ic_geri=40, ic_yan_pay=12)
+    # kapama çıtası: yalnız iç çekmecede kapama seçilince istenir; müşteri bu bayrağı kendisi gönderemez
+    tam = lambda sec, **k: cekmece_islemi({**ekle, **k, "secenek": {"raytipi": "R1", **sec}}, "musteri")  # noqa: E731
+    assert tam({"ic": True, "kapama": "sag"})["kapama_cita"] is True
+    assert "kapama_cita" not in tam({"ic": True}, kapama_cita=True) and "kapama_cita" not in tam({"ic": False, "kapama": "iki"}, kapama_cita=True)
     # dış çekmecede kapama yok sayılır
     assert cekmece_islemi({**ekle, "secenek": {"raytipi": "R1", "ic": False, "kapama": "iki"}}, "musteri")["secenek"] == {"raytipi": "R1", "ic": False}
 

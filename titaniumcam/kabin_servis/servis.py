@@ -494,6 +494,83 @@ def _secenek_uygula(s: Any, tur: str, secenek: Any) -> None:
             s.kasa_kalinlik = float(tn.kalinlik(val, s.kasa_kalinlik))
 
 
+# ── iç çekmece yan kapaması: rayın bağlandığı çıta ──────────────────────
+# Motor, daraltılan iç çekmecenin yanına parça koymaz. Kapama istenen yanda kasa `kasa_bosluk_*` kadar
+# içeridedir; o aralığın ray tarafına, yana paralel bir dikey kayıt eklenir (motorun kendi ekleme işlevi).
+KAPAMA_TOL = 0.6
+
+
+def _ayni_uclar(a: Any, b: Any) -> bool:
+    return all(getattr(a, u, None) == getattr(b, u, None) for u in ("soluc", "saguc", "ustuc", "altuc"))
+
+
+def _kapama_citalari(k: Any, c: Any) -> list[Any]:
+    """Bu çekmece grubunun bölmesindeki kapama çıtaları: aynı dört komşu, yana paralel, bölme kenarına yakın."""
+    try:
+        b = E.bolge_referanslardan(k, c)
+    except Exception:
+        return []
+    out = []
+    for d in list(k.dikeykayitlar):
+        if not _ayni_uclar(d, c) or getattr(d, "durus", "") != "YAN":
+            continue
+        if d.kutu.xson <= b.x1 + 50 + KAPAMA_TOL or d.kutu.xbas >= b.x2 - 50 - KAPAMA_TOL:
+            out.append(d)
+    return out
+
+
+def _kapama_sil(k: Any, c: Any) -> None:
+    for d in _kapama_citalari(k, c):
+        try:
+            E.sil(k, d.id)
+        except Exception:
+            pass
+
+
+def _kapama_hazirla(k: Any, s: Any) -> None:
+    """Kapama istenen yanda boşluk en az çıta kalınlığı olur; ön yüz çıtaya çarpmasın diye o kadar daralır."""
+    t = float(tn.eleman_sablonu("dikeykayit", tn.alt_sablon_adi(k.sablon, "dikeykayit") if k.sablon else None).kalinlik)
+    en_cok = 0.0
+    for yan in ("sol", "sag"):
+        pay = float(getattr(s, f"kasa_bosluk_{yan}", 0) or 0)
+        if pay > 0:
+            pay = max(pay, t)
+            setattr(s, f"kasa_bosluk_{yan}", pay)
+            en_cok = max(en_cok, pay)
+    if en_cok and hasattr(s, "ic_yan_pay"):
+        s.ic_yan_pay = max(float(s.ic_yan_pay or 0), en_cok)
+
+
+def _kapama_ekle(k: Any, cs: list[Any]) -> str:
+    """Çekmece grubu eklendikten sonra kapama çıtalarını kurar. Dönen: uyarı metni ('' = sorun yok)."""
+    if not cs or not getattr(cs[0], "ic", False):
+        return ""
+    c = cs[0]
+    try:
+        b = E.bolge_referanslardan(k, c)
+        derin = max((kb.zson for x in cs for kb in (x.kasa or {}).values()), default=0.0)
+        derin = min(derin or float(k.derinlik), float(k.derinlik))
+        for yan in ("sol", "sag"):
+            pay = float(getattr(c, f"kasa_bosluk_{yan}", 0) or 0)
+            if pay <= 0:
+                continue
+            s = tn.eleman_sablonu("dikeykayit", tn.alt_sablon_adi(k.sablon, "dikeykayit") if k.sablon else None)
+            s.durus, s.konum, s.eni = "YAN", M.KayitKonum.ON, derin
+            t = float(s.kalinlik)
+            b2 = copy.copy(b)
+            if yan == "sol":
+                b2.x1, b2.x2 = b.x1 + pay - t, b.x1 + pay
+            else:
+                b2.x1, b2.x2 = b.x2 - pay, b.x2 - pay + t
+            e = E.dikey_kayit_ekle(k, b2, sablon=s)
+            if abs((e.kutu.xson - e.kutu.xbas) - t) > KAPAMA_TOL:      # çıta beklenen duruşta kurulmadı
+                E.sil(k, e.id)
+                return "Yan kapama çıtası eklenemedi; çekmece eklendi."
+    except Exception as h:                                             # çekmece yerinde kalır, kullanıcı uyarılır
+        return f"Yan kapama çıtası eklenemedi ({type(h).__name__}); çekmece eklendi."
+    return ""
+
+
 def _kulp(sec: Any) -> Any:
     """Kapak/çekmece kulp seçeneği -> Kulp şablonu ya da None (kulp yok)."""
     if sec is None:
@@ -687,10 +764,16 @@ def islem_uygula(k: Any, islem: dict, izinler: set[str]) -> dict:
                     x.kulplar = [E.kulp_yerlestir(ku, x.menteseyeri, True)] if ku else []
             elif tur == "cekmece":
                 kil = _sabit_gozler(islem.get("kilitli"))
+                cita = islem.get("kapama_cita") is True
+                if cita:
+                    _kapama_hazirla(k, s)
                 cs = E.cekmece_ekle(k, b, adet, sablon=s, kilitli=kil)
                 ku = _kulp(islem.get("kulp"))
                 for x in cs:
                     x.kulplar = [E.kulp_yerlestir(ku, M.MenteseYeri.YOK, False)] if ku else []
+                uyari = _kapama_ekle(k, list(cs)) if cita else ""
+                if uyari:
+                    sonuc["mesaj"] = uyari
         sonuc["yeni"] = [e.id for e in k.elemanlar() if e.id not in once]
         return sonuc
 
@@ -715,9 +798,16 @@ def islem_uygula(k: Any, islem: dict, izinler: set[str]) -> dict:
             k.paneller[ad].mevcut = False
             E.degisiklik_uygula(k, onceki)
             return sonuc
-        _eleman(k, islem.get("id"))
+        e = _eleman(k, islem.get("id"))
+        citalar = _kapama_citalari(k, e) if isinstance(e, M.Cekmece) else []
         if not E.sil(k, islem["id"]):
             raise Hata("Silinemedi")
+        if citalar and not any(_ayni_uclar(x, e) for x in k.cekmeceler):   # grubun son çekmecesi de gitti
+            for d in citalar:
+                try:
+                    E.sil(k, d.id)
+                except Exception:
+                    pass
         return sonuc
 
     if tip == "kertme":                   # gövde panelinin köşe kertmeleri (liste bütünüyle değişir)
@@ -819,6 +909,8 @@ def islem_uygula(k: Any, islem: dict, izinler: set[str]) -> dict:
         grup = E.grup_uyeleri(k, e)
         b = E.bolge_referanslardan(k, e)
         lst = k.kapaklar if tur == "kapak" else k.cekmeceler
+        if tur == "cekmece":
+            _kapama_sil(k, e)                 # eski kapama çıtaları: yeni ayara göre yeniden kurulur
         for x in grup:
             lst.remove(x)
         once = {x.id for x in k.elemanlar()}
@@ -832,8 +924,15 @@ def islem_uygula(k: Any, islem: dict, izinler: set[str]) -> dict:
             for x in E.kapak_ekle(k, b, adet, sablon=s, menteseler=menteseler):
                 x.kulplar = [E.kulp_yerlestir(ku, x.menteseyeri, True)] if ku else []
         else:
-            for x in E.cekmece_ekle(k, b, adet, sablon=s, kilitli=_sabit_gozler(islem.get("kilitli"))):
+            cita = islem.get("kapama_cita") is True
+            if cita:
+                _kapama_hazirla(k, s)
+            cs = list(E.cekmece_ekle(k, b, adet, sablon=s, kilitli=_sabit_gozler(islem.get("kilitli"))))
+            for x in cs:
                 x.kulplar = [E.kulp_yerlestir(ku, M.MenteseYeri.YOK, False)] if ku else []
+            uyari = _kapama_ekle(k, cs) if cita else ""
+            if uyari:
+                sonuc["mesaj"] = uyari
         sonuc["yeni"] = [x.id for x in k.elemanlar() if x.id not in once]
         return sonuc
 

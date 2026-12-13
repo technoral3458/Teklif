@@ -196,7 +196,7 @@ def cekmece_islemi(isl, rol):
         return isl
     a = cekmece_ayar()
     sec = {k: v for k, v in (sec if isinstance(sec, dict) else {}).items() if not k.startswith("kasa_")}
-    kapama = sec.pop("kapama", "")
+    kapama, cita = sec.pop("kapama", ""), False
     try:                                                      # müşterinin girdiği yan boşluk (mm); motor sınırı 50
         istenen = float(str(sec.pop("kapama_pay", "")).replace(",", "."))
     except (TypeError, ValueError):
@@ -218,7 +218,9 @@ def cekmece_islemi(isl, rol):
             pay = istenen if 1 <= istenen <= KAPAMA_EN_COK else (a["ic_yan_bosluk"] or KAPAMA_PAYI)
             sec["kasa_bosluk_sol"] = pay if kapama in ("sol", "iki") else 0
             sec["kasa_bosluk_sag"] = pay if kapama in ("sag", "iki") else 0
-    return {k: v for k, v in {**isl, "secenek": sec}.items() if k != "ara"}
+            cita = kapama in ("sol", "sag", "iki")           # rayın bağlanacağı kapama çıtası çekmeceyle birlikte kurulur
+    return {k: v for k, v in {**isl, "secenek": sec, **({"kapama_cita": True} if cita else {})}.items()
+            if k != "ara" and (k != "kapama_cita" or cita)}
 
 
 def cekmece_islemleri(islemler, rol):
