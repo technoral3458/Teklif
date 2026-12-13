@@ -45,6 +45,39 @@
     </div>
   </section>
 
+  {# renk kartelası: yöneticinin açtığı renkler; seçili olan sonraki parçalara uygulanır #}
+  {% if kartela %}
+  <section class="mt-4 bg-white rounded-2xl border p-3 sm:p-4" id="kartela">
+    <div class="flex flex-wrap items-center gap-2 mb-3">
+      <span class="text-xs font-semibold text-slate-500 uppercase tracking-wide">Renk</span>
+      <span id="krSecili" class="text-sm font-semibold text-emerald-700"></span>
+      <input id="krAra" placeholder="Renk ya da kod ara" aria-label="Renk ara" class="ml-auto border rounded-full px-3 py-1 text-sm w-44">
+    </div>
+    {% set krGruplar = kartela|map(attribute='grup')|select|unique|list %}
+    {% if krGruplar|length > 1 %}
+    <div class="flex gap-1.5 overflow-x-auto pb-2" id="krGrup">
+      <button type="button" data-grup="" class="kg flex-none rounded-full border px-3 py-1 text-sm font-medium bg-slate-900 text-white border-slate-900">Hepsi</button>
+      {% for g in krGruplar %}<button type="button" data-grup="{{ g }}" class="kg flex-none rounded-full border border-slate-200 bg-white px-3 py-1 text-sm font-medium text-slate-700">{{ g }}</button>{% endfor %}
+    </div>
+    {% endif %}
+    <div class="grid grid-cols-3 sm:grid-cols-4 md:grid-cols-5 lg:grid-cols-6 gap-2.5 max-h-[22rem] overflow-y-auto p-0.5" id="krListe">
+      {% for r in kartela %}
+      <button type="button" class="kr group relative rounded-xl border-2 border-slate-200 bg-white overflow-hidden text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500"
+              data-kod="{{ r.kod }}" data-ad="{{ r.ad }}" data-grup="{{ r.grup }}" data-renk="{{ r.renk }}" data-doku="{{ r.doku }}"
+              data-gorsel="{% if r.gorsel %}/magaza/kartela/{{ r.gorsel }}{% endif %}" data-ara="{{ (r.kod ~ ' ' ~ r.ad ~ ' ' ~ r.yuzey ~ ' ' ~ r.grup)|lower }}" aria-pressed="false">
+        <span class="block aspect-square doku-{{ r.doku }} relative" style="background-color: {{ r.renk }}">
+          {% if r.gorsel %}<img src="/magaza/kartela/{{ r.gorsel }}" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover">{% endif %}
+          <span class="tik hidden absolute right-1.5 top-1.5 w-6 h-6 rounded-full bg-emerald-600 text-white grid place-items-center text-sm font-bold shadow">✓</span>
+        </span>
+        <span class="block px-2 py-1.5 leading-tight">
+          <span class="block text-[13px] font-semibold text-slate-900 truncate">{{ r.ad }}</span>
+          <span class="block text-[11px] text-slate-500 truncate">{{ r.kod }}{% if r.yuzey %} · {{ r.yuzey }}{% endif %}</span></span>
+      </button>
+      {% endfor %}
+    </div>
+  </section>
+  {% endif %}
+
   {# hızlı giriş #}
   <section class="mt-4 bg-white rounded-2xl border-2 border-emerald-600/70 shadow-sm overflow-hidden" id="giris">
     <div class="p-3 sm:p-4 flex items-end gap-2">
@@ -131,8 +164,13 @@
   const OLCU = {{ EK_OLCU|list|tojson }}, EN_COK = {{ PARCA_SATIR }}, MEN_COK = {{ MENTESE_EN_COK }}, ANAHTAR = 'parcaProje';
   const KENAR = [['ust', 'Üst'], ['alt', 'Alt'], ['sol', 'Sol'], ['sag', 'Sağ']];
   const MAL = {}; $$('.renk').forEach(b => MAL[b.dataset.kod] = {kod: b.dataset.kod, ad: b.dataset.ad, renk: b.dataset.renk, doku: b.dataset.doku});
+  const KAR = {}; $$('.kr').forEach(b => KAR[b.dataset.kod] = {kod: b.dataset.kod, ad: b.dataset.ad, renk: b.dataset.renk, doku: b.dataset.doku, gorsel: b.dataset.gorsel});
+  const KARTELA = Object.keys(KAR).length > 0;
+  // parçanın görünen yüzeyi: kartela rengi (varsa görseli), yoksa malzemenin tonu
+  const yuzey = (malKod, renkKod) => KAR[renkKod] || MAL[malKod] || {renk: '#f1f5f9', doku: 'mat'};
+  const arka = y => `background-color:${y.renk};` + (y.gorsel ? `background-image:url('${y.gorsel}');background-size:cover;background-position:center;` : '');
   const BANTLAR = {{ bantlar|map(attribute='kod')|list|tojson }};
-  const S = {mal: null, bant: {}, bantKod: BANTLAR[0] || '', mentese: 0, satirlar: [], duzen: -1};
+  const S = {mal: null, renk: '', bant: {}, bantKod: BANTLAR[0] || '', mentese: 0, satirlar: [], duzen: -1};
   const esc = t => String(t).replace(/[&<>"]/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;'}[c]));
   const sayi = v => parseFloat(String(v).replace(',', '.'));
   const tr = (n, k = 2) => Number(n).toLocaleString('tr-TR', {maximumFractionDigits: k});
@@ -140,7 +178,7 @@
 
   function hata(m) { const h = $('#hata'); h.textContent = m || ''; h.classList.toggle('hidden', !m); }
   function sakla() {
-    try { localStorage.setItem(ANAHTAR, JSON.stringify({satirlar: S.satirlar, mal: S.mal && S.mal.kod, bant: S.bant, bantKod: S.bantKod, proje: $('#proje').value})); } catch (e) { /* özel pencere */ }
+    try { localStorage.setItem(ANAHTAR, JSON.stringify({satirlar: S.satirlar, mal: S.mal && S.mal.kod, renk: S.renk, bant: S.bant, bantKod: S.bantKod, proje: $('#proje').value})); } catch (e) { /* özel pencere */ }
   }
 
   // malzeme
@@ -156,11 +194,38 @@
     $$('.renk').forEach(b => b.classList.toggle('hidden', !!q && !b.dataset.ad.toLocaleLowerCase('tr').includes(q)));
   });
 
+  // kartela rengi
+  function renkSec(kod) {
+    if (!KAR[kod]) return;
+    S.renk = kod;
+    $$('.kr').forEach(b => { const s = b.dataset.kod === kod; b.setAttribute('aria-pressed', s); b.classList.toggle('border-emerald-600', s); b.classList.toggle('border-slate-200', !s);
+                             b.querySelector('.tik').classList.toggle('hidden', !s); });
+    $('#krSecili').textContent = KAR[kod].ad + ' · ' + kod;
+    formCiz(); sakla();
+  }
+  let krGrup = '';
+  function krSuz() {
+    const q = $('#krAra').value.toLocaleLowerCase('tr').trim();
+    $$('.kr').forEach(b => b.classList.toggle('hidden', (!!krGrup && b.dataset.grup !== krGrup) || (!!q && !b.dataset.ara.includes(q))));
+  }
+  if (KARTELA) {
+    $$('.kr').forEach(b => b.addEventListener('click', () => renkSec(b.dataset.kod)));
+    $('#krAra').addEventListener('input', krSuz);
+    $$('.kg').forEach(b => b.addEventListener('click', () => {
+      krGrup = b.dataset.grup;
+      $$('.kg').forEach(x => { const s = x === b; x.classList.toggle('bg-slate-900', s); x.classList.toggle('text-white', s); x.classList.toggle('border-slate-900', s);
+                               x.classList.toggle('bg-white', !s); x.classList.toggle('text-slate-700', !s); x.classList.toggle('border-slate-200', !s); });
+      krSuz();
+    }));
+  }
+
   // giriş formu
   function formCiz() {
     const b = sayi($('#gBoy').value), e = sayi($('#gEn').value), k = $('#onizle');
-    k.style.backgroundColor = S.mal ? S.mal.renk : '#f8fafc';
-    k.className = k.className.replace(/ doku-\w+/g, '') + ' doku-' + (S.mal ? S.mal.doku : 'mat');
+    const yz = S.mal ? yuzey(S.mal.kod, S.renk) : {renk: '#f8fafc', doku: 'mat'};
+    k.style.backgroundColor = yz.renk;
+    k.style.backgroundImage = yz.gorsel ? `url('${yz.gorsel}')` : ''; k.style.backgroundSize = 'cover'; k.style.backgroundPosition = 'center';
+    k.className = k.className.replace(/ doku-\w+/g, '') + (yz.gorsel ? '' : ' doku-' + yz.doku);
     // parça oranı: 100 × 76 kutunun içine sığdır
     let w = 100, h = 76;
     if (b > 0 && e > 0) { const o = Math.min(100 / e, 76 / b); w = Math.max(26, e * o); h = Math.max(22, b * o); }
@@ -198,11 +263,12 @@
   function ekle() {
     hata(''); ayir();
     if (!S.mal) return hata('Önce malzemeyi seçin');
+    if (KARTELA && !KAR[S.renk]) { hata('Önce rengi seçin'); $('#kartela').scrollIntoView({block: 'center', behavior: 'smooth'}); return; }
     const b = sayi($('#gBoy').value), e = sayi($('#gEn').value), adet = parseInt($('#gAdet').value, 10) || 0;
     if (!gecerli(b)) { hata(`Boy ${OLCU[0]}–${OLCU[1]} mm arasında olmalı`); $('#gBoy').focus(); return; }
     if (!gecerli(e)) { hata(`En ${OLCU[0]}–${OLCU[1]} mm arasında olmalı`); $('#gEn').focus(); return; }
     if (!(adet >= 1 && adet <= 999)) { hata('Adet 1–999 olmalı'); $('#gAdet').focus(); return; }
-    const r = {boy: $('#gBoy').value.trim().replace(',', '.'), en: $('#gEn').value.trim().replace(',', '.'), adet, bant: {...S.bant}, bant_kod: S.bantKod, mentese: S.mentese, malzeme: S.mal.kod};
+    const r = {boy: $('#gBoy').value.trim().replace(',', '.'), en: $('#gEn').value.trim().replace(',', '.'), adet, bant: {...S.bant}, bant_kod: S.bantKod, mentese: S.mentese, malzeme: S.mal.kod, renk: KARTELA ? S.renk : ''};
     if (S.duzen >= 0) { S.satirlar[S.duzen] = r; S.duzen = -1; }
     else {
       if (S.satirlar.length >= EN_COK) return hata('Bir projede en çok ' + EN_COK + ' satır olabilir');
@@ -226,9 +292,9 @@
 
   // liste
   function mini(r) {
-    const m = MAL[r.malzeme] || {renk: '#f1f5f9', doku: 'mat'}, b = sayi(r.boy), e = sayi(r.en), o = Math.min(34 / e, 34 / b);
+    const m = yuzey(r.malzeme, r.renk), b = sayi(r.boy), e = sayi(r.en), o = Math.min(34 / e, 34 / b);
     const w = Math.max(10, e * o), h = Math.max(10, b * o), c = k => r.bant[k] ? '#059669' : 'transparent';
-    return `<span class="flex-none w-10 h-11 grid place-items-center"><span class="doku-${m.doku} block rounded-[2px]" style="width:${w}px;height:${h}px;background-color:${m.renk};
+    return `<span class="flex-none w-10 h-11 grid place-items-center"><span class="${m.gorsel ? '' : 'doku-' + m.doku} block rounded-[2px]" style="width:${w}px;height:${h}px;${arka(m)}
       box-shadow:0 0 0 1px #cbd5e1;border-style:solid;border-width:3px;border-color:${c('ust')} ${c('sag')} ${c('alt')} ${c('sol')};box-sizing:content-box"></span></span>`;
   }
   function ciz() {
@@ -241,7 +307,7 @@
         ${mini(r)}
         <button type="button" data-duzenle class="min-w-0 flex-1 text-left" aria-label="${i + 1}. parçayı düzenle">
           <span class="block font-bold text-slate-900 whitespace-nowrap text-[15px] sm:text-base">${esc(r.boy)} × ${esc(r.en)}</span>
-          <span class="block text-[11px] sm:text-xs leading-tight text-slate-500">${esc(m ? m.ad : r.malzeme)} · ${k}${r.mentese ? ` · ${r.mentese} menteşe` : ''}</span></button>
+          <span class="block text-[11px] sm:text-xs leading-tight text-slate-500">${esc(m ? m.ad : r.malzeme)}${KAR[r.renk] ? ' · ' + esc(KAR[r.renk].ad) : ''} · ${k}${r.mentese ? ` · ${r.mentese} menteşe` : ''}</span></button>
         <div class="flex-none flex items-center border rounded-full overflow-hidden">
           <button type="button" data-adet="-1" class="w-7 sm:w-8 h-8 text-lg leading-none text-slate-600 hover:bg-slate-100" aria-label="Adet azalt">−</button>
           <span class="w-7 text-center font-bold text-sm">${r.adet}</span>
@@ -263,14 +329,14 @@
     if (e.target.closest('[data-duzenle]')) {          // satırı forma geri al
       S.duzen = i; S.bant = {...r.bant}; S.mentese = r.mentese || 0; if (BANTLAR.includes(r.bant_kod)) S.bantKod = r.bant_kod;
       $('#gBoy').value = r.boy; $('#gEn').value = r.en; $('#gAdet').value = r.adet;
-      malSec(r.malzeme); ciz(); $('#giris').scrollIntoView({block: 'center', behavior: 'smooth'}); $('#gBoy').focus();
+      malSec(r.malzeme); if (KAR[r.renk]) renkSec(r.renk); ciz(); $('#giris').scrollIntoView({block: 'center', behavior: 'smooth'}); $('#gBoy').focus();
     }
   });
   $('#temizle').addEventListener('click', () => { if (confirm('Listedeki bütün parçalar silinsin mi?')) { S.satirlar = []; S.duzen = -1; degisti(); formCiz(); } });
 
   // canlı özet
   const govde = () => ({proje: $('#proje').value, bant_kod: S.bantKod,
-                        parcalar: S.satirlar.map(r => ({boy: r.boy, en: r.en, adet: r.adet, bant: r.bant, bant_kod: BANTLAR.includes(r.bant_kod) ? r.bant_kod : S.bantKod, mentese: r.mentese, malzeme: r.malzeme}))});
+                        parcalar: S.satirlar.map(r => ({boy: r.boy, en: r.en, adet: r.adet, bant: r.bant, bant_kod: BANTLAR.includes(r.bant_kod) ? r.bant_kod : S.bantKod, mentese: r.mentese, malzeme: r.malzeme, renk: KAR[r.renk] ? r.renk : ''}))});
   async function gonder(yol) {
     const r = await fetch(yol, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(govde())});
     const d = await r.json().catch(() => ({hata: 'Sunucu yanıt vermedi'}));
@@ -310,11 +376,12 @@
   let kayit = null;
   try { kayit = JSON.parse(localStorage.getItem(ANAHTAR) || 'null'); } catch (e) { /* bozuk kayıt */ }
   if (kayit && Array.isArray(kayit.satirlar)) {
-    S.satirlar = kayit.satirlar.filter(r => r && MAL[r.malzeme] && gecerli(sayi(r.boy)) && gecerli(sayi(r.en))).slice(0, EN_COK)
-      .map(r => ({boy: String(r.boy), en: String(r.en), adet: Math.min(999, Math.max(1, parseInt(r.adet, 10) || 1)), bant: r.bant || {}, bant_kod: r.bant_kod || '', mentese: Math.min(MEN_COK, Math.max(0, parseInt(r.mentese, 10) || 0)), malzeme: r.malzeme}));
+    S.satirlar = kayit.satirlar.filter(r => r && MAL[r.malzeme] && (!KARTELA || KAR[r.renk]) && gecerli(sayi(r.boy)) && gecerli(sayi(r.en))).slice(0, EN_COK)
+      .map(r => ({boy: String(r.boy), en: String(r.en), adet: Math.min(999, Math.max(1, parseInt(r.adet, 10) || 1)), bant: r.bant || {}, bant_kod: r.bant_kod || '', mentese: Math.min(MEN_COK, Math.max(0, parseInt(r.mentese, 10) || 0)), malzeme: r.malzeme, renk: KAR[r.renk] ? r.renk : ''}));
     S.bant = kayit.bant || {}; if (BANTLAR.includes(kayit.bantKod)) S.bantKod = kayit.bantKod; $('#proje').value = kayit.proje || '';
   }
   malSec(kayit && MAL[kayit.mal] ? kayit.mal : $('.renk').dataset.kod);
+  if (KARTELA && kayit && KAR[kayit.renk]) renkSec(kayit.renk);
   degisti(); formCiz();
   if (matchMedia('(hover: hover)').matches) $('#gBoy').focus();
 })();

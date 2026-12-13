@@ -66,6 +66,9 @@ def _hazirla(rows):
     goster = fiyat_ayar()["goster"]
     for e in rows:
         e["bant"] = json.loads(e["bant_json"] or "{}")
+        e["malzeme_saf"] = e["malzeme_ad"]                    # karteladan renk seçildiyse görünen ad: "malzeme · renk"
+        if e.get("renk_ad"):
+            e["malzeme_ad"] = f"{e['malzeme_ad'] or e['malzeme']} · {e['renk_ad']}" + (f" ({e['renk_kod']})" if e.get("renk_kod") else "")
         e["bant_ad"] = ", ".join(ad for k, ad in KENARLAR if e["bant"].get(k)) or "bantsız"
         if e.get("mentese"):
             e["bant_ad"] += f" · {e['mentese']} menteşe"
@@ -117,7 +120,8 @@ def ozet_metin(ekstralar):
 
 def api_json(ekstralar):
     return [{"name": e["ad"], "qty": int(e["adet"]), "length_mm": float(e["boy"]), "width_mm": float(e["en"]),
-             "material": e["malzeme"], "material_name": e["malzeme_ad"], "thickness_mm": e["kalinlik"],
+             "material": e["malzeme"], "material_name": e.get("malzeme_saf", e["malzeme_ad"]), "thickness_mm": e["kalinlik"],
+             "decor_code": e.get("renk_kod") or "", "decor_name": e.get("renk_ad") or "",
              "edge_band": {k: bool(e["bant"].get(k)) for k, _ad in KENARLAR},
              "band_code": e["bant_kod"] if bant_metre(e) else "", "hinges_per_piece": int(e.get("mentese") or 0), "project": e.get("proje") or "", "note": e["aciklama"] or ""} for e in ekstralar]
 
@@ -147,17 +151,22 @@ def satir_dogrula(f, malzemeler, bantlar):
     bant_kod = ""
     if any(bant.values()):
         bant_kod = f.get("bant_kod") if any(b["kod"] == f.get("bant_kod") for b in bantlar) else (bantlar[0]["kod"] if bantlar else "")
-    return {"ad": " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", "malzeme": mal["kod"],
+    from routers import kartela as KT
+    renk = KT.bul(f.get("renk_kod"))                         # yalnız müşteriye açık renk geçer
+    if f.get("renk_kod") and not renk:
+        return None, "Seçilen renk artık kartelada yok; başka bir renk seçin"
+    return {"renk_kod": renk["kod"] if renk else "", "renk_ad": renk["ad"] if renk else "", "renk_doku": renk["doku"] if renk else "",
+            "ad": " ".join(str(f.get("ad") or "").split())[:60] or "Ek parça", "malzeme": mal["kod"],
             "malzeme_ad": mal.get("ad") or mal["kod"], "kalinlik": float(mal.get("kalinlik") or 0), "en": en, "boy": boy,
             "adet": adet, "bant": bant, "bant_json": json.dumps(bant), "bant_kod": bant_kod, "mentese": mentese, "proje": " ".join(str(f.get("proje") or "").split())[:80],
             "aciklama": " ".join(str(f.get("aciklama") or "").split())[:200]}, ""
 
 
 def _yaz(sahip, k):
-    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama, mentese, proje) "
-               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+    db.execute("INSERT INTO ekstra_parca (musteri, ad, malzeme, malzeme_ad, kalinlik, en, boy, adet, bant_json, bant_kod, aciklama, mentese, proje, renk_kod, renk_ad) "
+               "VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                (sahip, k["ad"], k["malzeme"], k["malzeme_ad"], k["kalinlik"], k["en"], k["boy"], k["adet"], k["bant_json"],
-                k["bant_kod"], k["aciklama"], k["mentese"], k.get("proje") or ""))
+                k["bant_kod"], k["aciklama"], k["mentese"], k.get("proje") or "", k.get("renk_kod") or "", k.get("renk_ad") or ""))
 
 
 def _sepet_adet(sahip):
@@ -219,12 +228,16 @@ async def _parca_oku(request):
         return None, [], f"Bir projede en çok {PARCA_SATIR} satır olabilir"
     malzemeler, bantlar = await secenekler()
     proje = " ".join(str(v.get("proje") or "").split())[:80]
+    from routers import kartela as KT
+    renk_gerek = bool(KT.aktifler())                         # kartelada açık renk varsa her parça bir renk taşır
     satirlar = []
     for i, p in enumerate(ham, 1):
         if not isinstance(p, dict):
             return None, [], "Geçersiz istek"
         k, hata = satir_dogrula({**p, "malzeme": p.get("malzeme") or v.get("malzeme"), "bant_kod": p.get("bant_kod") or v.get("bant_kod"),
-                                 "aciklama": "", "proje": proje}, malzemeler, bantlar)
+                                 "renk_kod": p.get("renk") or "", "aciklama": "", "proje": proje}, malzemeler, bantlar)
+        if not hata and renk_gerek and not k["renk_kod"]:
+            hata = "Renk seçin"
         if hata:
             return None, [], f"{i}. satır: {hata}"
         satirlar.append(k)
@@ -240,9 +253,9 @@ def parca_ozeti(satirlar, dokular=None):
     ayar = kesim_ayar()
     dokular = dokular or {}
     gruplar, sigmayan = [], []
-    for kod in dict.fromkeys(k["malzeme"] for k in satirlar):
-        grup = [k for k in satirlar if k["malzeme"] == kod]
-        yon = "suyuna" if dokular.get(kod) == "ahsap" else "serbest"
+    for kod, rk in dict.fromkeys((k["malzeme"], k.get("renk_kod") or "") for k in satirlar):   # her renk ayrı levhadan kesilir
+        grup = [k for k in satirlar if k["malzeme"] == kod and (k.get("renk_kod") or "") == rk]
+        yon = "suyuna" if (grup[0].get("renk_doku") or dokular.get(kod)) == "ahsap" else "serbest"
         iyi = None
         for levha in ayar["levhalar"]:
             r = KS.yerlestir(grup, levha, yon, ayar["testere"], ayar["kenar"])
@@ -250,7 +263,7 @@ def parca_ozeti(satirlar, dokular=None):
             if iyi is None or puan < iyi[0]:
                 iyi = (puan, levha, r)
         _p, levha, r = iyi
-        gruplar.append({"malzeme": kod, "malzeme_ad": grup[0]["malzeme_ad"], "levha": levha["ad"], "plaka": r["plaka_sayisi"],
+        gruplar.append({"malzeme": kod, "malzeme_ad": grup[0]["malzeme_ad"] + (f" · {grup[0]['renk_ad']}" if rk else ""), "levha": levha["ad"], "plaka": r["plaka_sayisi"],
                         "fire": r["fire"], "yon": "desen boyuna" if yon == "suyuna" else "döndürülebilir"})
         sigmayan += [f"{p['boy']:g} × {p['en']:g}" for p in r["sigmayan"]]
     tutar, eksik = 0.0, False
@@ -272,8 +285,9 @@ async def parca_sayfa(request: Request):
     malzemeler, bantlar = await secenekler()
     if malzemeler:
         malzemeler = _renkli(malzemeler, await KI.bilgi())
+    from routers import kartela as KT
     return templates.TemplateResponse(request, "parca_kes.html", _ctx(
-        request, cust, malzemeler=malzemeler, bantlar=bantlar, EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR, MENTESE_EN_COK=MENTESE_EN_COK))
+        request, cust, kartela=KT.aktifler(), malzemeler=malzemeler, bantlar=bantlar, EK_OLCU=OLCU, PARCA_SATIR=PARCA_SATIR, MENTESE_EN_COK=MENTESE_EN_COK))
 
 
 @router.post("/magaza/parca/hesap")

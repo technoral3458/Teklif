@@ -49,7 +49,7 @@ async def hesapla(kalemler, ekstralar, secim=None):
     except Exception:  # noqa: BLE001 — görünüm ayarı yoksa hepsi serbest
         doku = {}
     iz = izinler("yonetici")
-    gruplar, bant, donati = {}, {}, {}
+    gruplar, bant, donati, renk_ad, renk_doku = {}, {}, {}, {}, {}
     delik = parca = 0
     for k in kalemler:
         n = max(1, int(k.get("adet") or 1))
@@ -72,7 +72,11 @@ async def hesapla(kalemler, ekstralar, secim=None):
         for d in v.get("donati") or []:
             donati[d["ad"]] = donati.get(d["ad"], 0) + int(d.get("adet") or 0) * n
     for e in ekstralar:
-        g = gruplar.setdefault((e["malzeme"], float(e.get("kalinlik") or 0)), [])
+        rk = e.get("renk_kod") or ""                         # kartela rengi: ayrı levha grubu
+        if rk:
+            renk_ad[rk] = e.get("renk_ad") or rk
+            renk_doku[rk] = (db.one("SELECT doku FROM kartela WHERE kod=?", (rk,)) or {}).get("doku") or ""
+        g = gruplar.setdefault((e["malzeme"] + ("\x1f" + rk if rk else ""), float(e.get("kalinlik") or 0)), [])
         g.append({"boy": float(e["boy"]), "en": float(e["en"]), "adet": int(e["adet"]), "ad": e["ad"], "kaynak": "Ek parça"})
         parca += int(e["adet"])
         bm = EK.bant_metre(e) * int(e["adet"])
@@ -81,17 +85,19 @@ async def hesapla(kalemler, ekstralar, secim=None):
 
     sonuc = []
     for i, ((kod, kal), parcalar) in enumerate(sorted(gruplar.items(), key=lambda x: (-sum(p["boy"] * p["en"] * p["adet"] for p in x[1])))):
-        anahtar = f"{kod}|{kal:g}"
+        anahtar = f"{kod}|{kal:g}".replace("\x1f", "|")
+        kod, _ayrac, rk = kod.partition("\x1f")
         s = secim.get(anahtar) or {}
         li = s.get("levha") if isinstance(s.get("levha"), int) and 0 <= s.get("levha") < len(ayar["levhalar"]) else 0
-        yon = s.get("yon") if s.get("yon") in dict(KS.YONLER) else ("suyuna" if doku.get(kod) == "ahsap" else "serbest")
+        yon = s.get("yon") if s.get("yon") in dict(KS.YONLER) else ("suyuna" if (renk_doku.get(rk) or doku.get(kod)) == "ahsap" else "serbest")
         levha = ayar["levhalar"][li]
         r = KS.yerlestir(parcalar, levha, yon, ayar["testere"], ayar["kenar"])
         renk = RENKLER[i % len(RENKLER)]
         for pl in r["plakalar"]:
             pl["svg"] = KS.plaka_svg(pl, levha, renk)
-        sonuc.append({**r, "anahtar": anahtar, "malzeme": kod, "malzeme_ad": mal_ad.get(kod, kod), "kalinlik": kal, "levha": levha,
-                      "levha_i": li, "yon": yon, "renk": renk, "desenli": doku.get(kod) == "ahsap"})
+        sonuc.append({**r, "anahtar": anahtar, "malzeme": kod, "malzeme_ad": mal_ad.get(kod, kod) + (f" · {renk_ad[rk]}" if rk else ""), "renk_kod": rk,
+                      "kalinlik": kal, "levha": levha,
+                      "levha_i": li, "yon": yon, "renk": renk, "desenli": (renk_doku.get(rk) or doku.get(kod)) == "ahsap"})
     minifix = sum(n for ad, n in donati.items() if "minifix" in ad.lower())
     return {"gruplar": sonuc, "levhalar": ayar["levhalar"], "ayar": ayar, "parca": parca, "delik": delik, "minifix": minifix,
             "plaka": sum(g["plaka_sayisi"] for g in sonuc),
@@ -117,7 +123,7 @@ def ozet_metin(o):
 
 
 def api_ozet(o):
-    return {"sheets": [{"material": g["malzeme"], "material_name": g["malzeme_ad"], "thickness_mm": g["kalinlik"],
+    return {"sheets": [{"material": g["malzeme"], "material_name": g["malzeme_ad"], "decor_code": g.get("renk_kod") or "", "thickness_mm": g["kalinlik"],
                         "sheet": {"length_mm": g["levha"]["boy"], "width_mm": g["levha"]["en"]}, "grain": g["yon"],
                         "sheet_count": g["plaka_sayisi"], "part_count": g["parca_adet"], "net_m2": g["net_m2"], "waste_pct": g["fire"]}
                        for g in o["gruplar"]],

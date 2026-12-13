@@ -1,0 +1,129 @@
+{% extends "base.html" %}
+{% block title %}Renk kartelası{% endblock %}
+{% macro alanlar(r) %}
+  <div class="grid grid-cols-2 gap-2.5">
+    <label class="block"><span class="text-xs font-medium text-slate-500">Kod</span>
+      <input name="kod" value="{{ r.kod if r else '' }}" required maxlength="40" placeholder="ör. 0190" class="mt-1 w-full px-3 py-2 text-sm"></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Ad</span>
+      <input name="ad" value="{{ r.ad if r else '' }}" required maxlength="80" placeholder="ör. Antrasit" class="mt-1 w-full px-3 py-2 text-sm"></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Grup (levha türü / seri)</span>
+      <input name="grup" value="{{ r.grup if r else '' }}" maxlength="40" list="grupListe" placeholder="ör. MDF Lam" class="mt-1 w-full px-3 py-2 text-sm"></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Yüzey</span>
+      <input name="yuzey" value="{{ r.yuzey if r else '' }}" maxlength="40" placeholder="ör. Mat, Soft touch" class="mt-1 w-full px-3 py-2 text-sm"></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Tür</span>
+      <select name="doku" class="mt-1 w-full px-3 py-2 text-sm">{% for k, a in DOKULAR %}<option value="{{ k }}" {% if r and r.doku == k %}selected{% endif %}>{{ a }}</option>{% endfor %}</select></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Ton</span>
+      <span class="mt-1 flex items-center gap-2 border border-slate-300 rounded-lg px-2 h-[38px] bg-white">
+        <input type="color" name="renk" value="{{ r.renk if r else '#e7e2d8' }}" class="w-8 h-7 p-0 border-0 bg-transparent" aria-label="Ton">
+        <span class="text-xs text-slate-500">görsel yokken</span></span></label>
+    <label class="block col-span-2"><span class="text-xs font-medium text-slate-500">Desen görseli (PNG / JPG, en çok 4 MB)</span>
+      <input type="file" name="gorsel" accept="image/png,image/jpeg" class="mt-1 w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:text-sm file:font-medium"></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Sıra</span>
+      <input name="sira" value="{{ r.sira if r else 0 }}" inputmode="numeric" class="mt-1 w-full px-3 py-2 text-sm text-right tabular-nums"></label>
+    {% if r and r.gorsel %}<label class="flex items-end gap-2 pb-2 text-sm text-slate-600"><input type="checkbox" name="gorsel_sil" value="1" class="w-4 h-4"> Görseli kaldır</label>{% endif %}
+  </div>
+{% endmacro %}
+{% block content %}
+<div class="flex flex-wrap items-end justify-between gap-3 mb-5">
+  <div>
+    <h1>Renk kartelası</h1>
+    <p class="text-sm text-slate-500 mt-1 max-w-2xl">Levha renkleri ve desenleri. <b>Açık</b> olanları müşteri "Ölçüye kesim" sayfasında seçebilir; seçilen rengin kodu siparişe ve TitaniumCam'e giden parçaya yazılır.
+      Kartelada açık renk yoksa müşteriye renk sorulmaz.</p>
+  </div>
+  <div class="text-sm text-slate-500"><b class="text-slate-900 text-base">{{ aktif_sayi }}</b> / {{ renkler|length }} renk açık</div>
+</div>
+{% if mesaj %}<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-2.5 mb-5 text-sm font-medium">✓ {{ mesaj }}</div>{% endif %}
+{% if hata %}<div class="bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-2.5 mb-5 text-sm font-medium">⚠ {{ hata }}</div>{% endif %}
+<datalist id="grupListe">{% for g in gruplar %}<option value="{{ g }}">{% endfor %}</datalist>
+
+<details class="bg-white rounded-xl border border-slate-200 mb-5" {% if not renkler %}open{% endif %}>
+  <summary class="px-5 py-3.5 cursor-pointer font-semibold text-sm select-none">＋ Yeni renk ekle</summary>
+  <form method="post" action="/titaniumcam/kartela/ekle" enctype="multipart/form-data" class="px-5 pb-5 max-w-xl">
+    {{ alanlar(None) }}
+    <div class="flex items-center justify-between mt-4">
+      <label class="flex items-center gap-2.5 text-sm font-medium"><span class="anahtar"><input type="checkbox" name="aktif" value="1" checked aria-label="Müşteriye açık"><span></span></span> Müşteriye açık</label>
+      <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-5 py-2.5 text-sm font-semibold">Ekle</button>
+    </div>
+  </form>
+</details>
+
+{% if renkler %}
+<div class="flex flex-wrap items-center gap-2 mb-4">
+  <input type="search" id="ara" placeholder="Renk, kod veya yüzey ara…" class="px-3 py-2 text-sm w-full sm:w-64" aria-label="Kartelada ara">
+  <div class="flex gap-1.5 overflow-x-auto" id="grupSec">
+    <button type="button" data-grup="" class="gs flex-none rounded-full border px-3.5 py-1.5 text-sm font-medium bg-slate-900 text-white border-slate-900">Hepsi</button>
+    {% for g in gruplar %}<button type="button" data-grup="{{ g }}" class="gs flex-none rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700">{{ g }}</button>{% endfor %}
+    <button type="button" data-grup="*acik" class="gs flex-none rounded-full border border-slate-200 bg-white px-3.5 py-1.5 text-sm font-medium text-slate-700">Yalnız açık</button>
+  </div>
+  <form method="post" action="/titaniumcam/kartela/toplu/aktif" class="ml-auto flex gap-1.5" id="toplu">
+    <input type="hidden" name="grup" id="topluGrup" value="">
+    <button name="aktif" value="1" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium hover:border-emerald-500">Tümünü aç</button>
+    <button name="aktif" value="0" class="rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-sm font-medium hover:border-red-400">kapat</button>
+  </form>
+</div>
+
+<div class="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3 sm:gap-4 items-start" id="kartlar">
+  {% for r in renkler %}
+  <form method="post" action="/titaniumcam/kartela/{{ r.id }}" enctype="multipart/form-data" id="k{{ r.id }}"
+        class="kart bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col {% if not r.aktif %}opacity-60{% endif %}"
+        data-ara="{{ (r.kod ~ ' ' ~ r.ad ~ ' ' ~ r.yuzey ~ ' ' ~ r.grup)|lower }}" data-grup="{{ r.grup }}" data-acik="{{ r.aktif }}">
+    <div class="relative aspect-[4/3] doku-{{ r.doku }}" style="background-color: {{ r.renk }}">
+      {% if r.gorsel %}<img src="/magaza/kartela/{{ r.gorsel }}" alt="" loading="lazy" class="absolute inset-0 w-full h-full object-cover">{% endif %}
+      <span class="absolute left-2 top-2 rounded-md bg-slate-900/75 text-white px-1.5 py-0.5 text-[11px] font-mono">{{ r.kod }}</span>
+      {% if not r.gorsel %}<span class="absolute right-2 bottom-2 rounded-md bg-white/85 text-slate-600 px-1.5 py-0.5 text-[10px]">görsel yok</span>{% endif %}
+    </div>
+    <div class="p-3 flex items-start justify-between gap-2">
+      <div class="min-w-0">
+        <div class="font-semibold text-sm text-slate-900 truncate">{{ r.ad }}</div>
+        <div class="text-xs text-slate-500 truncate">{{ [r.grup, r.yuzey]|select|join(' · ') or '—' }}</div>
+      </div>
+      <label class="anahtar" title="Müşteriye açık"><input type="checkbox" name="aktif" value="1" {% if r.aktif %}checked{% endif %} class="hizli" aria-label="{{ r.ad }} müşteriye açık"><span></span></label>
+    </div>
+    <details class="border-t border-slate-100">
+      <summary class="px-3 py-2 text-xs font-medium text-slate-500 cursor-pointer select-none hover:text-emerald-700">Düzenle</summary>
+      <div class="px-3 pb-3">
+        {{ alanlar(r) }}
+        <div class="flex items-center justify-between mt-3">
+          <button name="islem" value="sil" class="text-xs text-red-600 hover:underline" onclick="return confirm('{{ r.ad }} karteladan silinsin mi?')">Sil</button>
+          <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-4 py-2 text-sm font-semibold">Kaydet</button>
+        </div>
+      </div>
+    </details>
+  </form>
+  {% endfor %}
+</div>
+<p id="bos" class="hidden text-sm text-slate-500 py-8 text-center">Aramaya uyan renk yok.</p>
+{% else %}
+<div class="bg-white rounded-xl border border-dashed border-slate-300 p-8 text-center text-sm text-slate-500">Kartela boş. Yukarıdan ilk rengi ekleyin: kod, ad ve tedarikçinizden aldığınız desen görseli.</div>
+{% endif %}
+
+<script>
+(() => {
+  const $$ = s => [...document.querySelectorAll(s)], kartlar = $$('.kart');
+  let grup = '';
+  function suz() {
+    const q = (document.getElementById('ara') || {value: ''}).value.toLocaleLowerCase('tr').trim();
+    let n = 0;
+    kartlar.forEach(k => {
+      const g = grup === '*acik' ? k.dataset.acik === '1' : (!grup || k.dataset.grup === grup);
+      const gor = g && (!q || k.dataset.ara.includes(q));
+      k.classList.toggle('hidden', !gor); n += gor;
+    });
+    const bos = document.getElementById('bos'); if (bos) bos.classList.toggle('hidden', n > 0);
+    const tg = document.getElementById('topluGrup'); if (tg) tg.value = grup.startsWith('*') ? '' : grup;
+  }
+  if (document.getElementById('ara')) document.getElementById('ara').addEventListener('input', suz);
+  $$('.gs').forEach(b => b.addEventListener('click', () => {
+    grup = b.dataset.grup;
+    $$('.gs').forEach(x => { const s = x === b; x.classList.toggle('bg-slate-900', s); x.classList.toggle('text-white', s); x.classList.toggle('border-slate-900', s);
+                             x.classList.toggle('bg-white', !s); x.classList.toggle('text-slate-700', !s); x.classList.toggle('border-slate-200', !s); });
+    suz();
+  }));
+  // aç / kapa anahtarı hemen kaydeder; sayfa aynı yere döner
+  $$('.hizli').forEach(c => c.addEventListener('change', () => { try { sessionStorage.setItem('kartelaY', scrollY); } catch (e) {} c.form.submit(); }));
+  try { const y = sessionStorage.getItem('kartelaY'); if (y) { sessionStorage.removeItem('kartelaY'); scrollTo(0, +y); } } catch (e) {}
+  const t = document.getElementById('toplu');
+  if (t) t.addEventListener('submit', e => { if (!confirm((grup && !grup.startsWith('*') ? grup + ' grubundaki' : 'Karteladaki TÜM') + ' renkler değişsin mi?')) e.preventDefault(); });
+})();
+</script>
+{% endblock %}

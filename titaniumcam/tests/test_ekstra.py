@@ -105,7 +105,7 @@ def test_ek_parca_akisi(o):
     j = _siparis_json(od)
     assert j["lines"] == [] and j["extra_panels"] == [{
         "name": "Raf", "qty": 2, "length_mm": 1000.0, "width_mm": 500.0, "material": "MDF18", "material_name": "MDF Beyaz",
-        "thickness_mm": 18.0, "edge_band": {"ust": True, "alt": False, "sol": True, "sag": False}, "band_code": "PVC1", "hinges_per_piece": 0, "project": "",
+        "thickness_mm": 18.0, "decor_code": "", "decor_name": "", "edge_band": {"ust": True, "alt": False, "sol": True, "sag": False}, "band_code": "PVC1", "hinges_per_piece": 0, "project": "",
         "note": "ön kenar bantlı"}]
     a = o["admin"]
     s = a.get(f"/titaniumcam/kabin/siparis/{oid}").text
@@ -280,3 +280,28 @@ def test_musteri_silme(o):
     assert not db.one("SELECT id FROM membrane_users WHERE id=?", (uid,))
     assert not db.query("SELECT id FROM kabin_taslak WHERE musteri='ali@x.com'") and not db.query("SELECT id FROM kabin_taslak_surum WHERE taslak_id=?", (tid,))
     assert [x["order_id"] for x in db.query("SELECT order_id FROM ekstra_parca WHERE musteri='ali@x.com'")] == [7]
+
+
+def test_kartela(o):
+    """Renk kartelası: yalnız açık renk seçilebilir; renk parçaya ve API'ye yazılır; her renk ayrı levha grubudur."""
+    from routers import ekstra as EK, kartela as KT
+    db = o["db"]
+    db.execute("DELETE FROM kartela")
+    db.execute("INSERT INTO kartela (kod, ad, grup, doku, aktif) VALUES ('K1','Antrasit','MDF Lam','mat',1), ('K2','Ceviz','MDF Lam','ahsap',1), ('K3','Kapalı','MDF Lam','mat',0)")
+    assert [r["kod"] for r in KT.aktifler()] == ["K1", "K2"] and KT.bul("K3") is None
+    mal = [{"kod": "M18", "ad": "MDF Lam", "kalinlik": 18}]
+    satir = lambda rk: EK.satir_dogrula({"malzeme": "M18", "en": "400", "boy": "800", "adet": "2", "renk_kod": rk}, mal, [])  # noqa: E731
+    k1, h = satir("K1")
+    assert not h and (k1["renk_kod"], k1["renk_ad"]) == ("K1", "Antrasit")
+    assert satir("K3")[0] is None and satir("YOK")[0] is None            # kapalı / olmayan renk geçmez
+    assert satir("")[0]["renk_kod"] == ""
+    k2, _h = satir("K2")
+    oz = EK.parca_ozeti([k1, k2])
+    assert [(g["malzeme_ad"], g["yon"]) for g in oz["gruplar"]] == [("MDF Lam · Antrasit", "döndürülebilir"), ("MDF Lam · Ceviz", "desen boyuna")]
+    EK._yaz("kartela-test", k1)
+    e = EK.sepet_ekstralari("kartela-test")[0]
+    assert e["malzeme_ad"] == "MDF Lam · Antrasit (K1)"
+    a = EK.api_json([e])[0]
+    assert (a["material_name"], a["decor_code"], a["decor_name"]) == ("MDF Lam", "K1", "Antrasit")
+    db.execute("DELETE FROM ekstra_parca WHERE musteri='kartela-test'")
+    db.execute("DELETE FROM kartela")

@@ -153,6 +153,19 @@ CREATE TABLE IF NOT EXISTS koltuk_proje (
     created_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now'))
 );
+-- Renk kartelası: levha renkleri / desenleri (routers/kartela.py). aktif=1 olanlar müşteriye açıktır
+CREATE TABLE IF NOT EXISTS kartela (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    kod TEXT NOT NULL UNIQUE,
+    ad TEXT NOT NULL,
+    grup TEXT DEFAULT '',              -- levha türü / seri (ör. MDF Lam, Suntalam)
+    yuzey TEXT DEFAULT '',             -- yüzey adı (ör. Mat, Soft touch)
+    renk TEXT DEFAULT '#e7e2d8',       -- ton (görsel yokken ve çizimlerde)
+    doku TEXT DEFAULT 'mat',           -- mat | ahsap | parlak (ahşap: kesimde desen yönü korunur)
+    gorsel TEXT DEFAULT '',            -- data/kartela altındaki dosya adı
+    aktif INTEGER DEFAULT 0,
+    sira INTEGER DEFAULT 0
+);
 -- Ölçülü ek parça (dolap dışı levha): order_id=0 iken sepette, siparişte order_id dolar
 CREATE TABLE IF NOT EXISTS ekstra_parca (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -231,6 +244,8 @@ MIGRATIONS = [
     ("koltuk_proje", "musteri_not", "TEXT DEFAULT ''"),
     ("koltuk_proje", "talep_at", "TEXT DEFAULT ''"),
     ("ekstra_parca", "mentese", "INTEGER DEFAULT 0"),
+    ("ekstra_parca", "renk_kod", "TEXT DEFAULT ''"),         # karteladan seçilen renk ('' = yok)
+    ("ekstra_parca", "renk_ad", "TEXT DEFAULT ''"),
     ("ekstra_parca", "proje", "TEXT DEFAULT ''"),            # ölçüye kesim projesinin adı ('' = tek parça)        # parça başına menteşe (kapak olarak kullanılacak parça)
 ]
 
