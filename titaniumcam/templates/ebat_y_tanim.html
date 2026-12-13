@@ -101,6 +101,41 @@
   <p class="text-xs text-slate-500">Satırı silmek için adını / kodunu boşaltın. Satırın atölyedeki karşılığı kimliğiyle izlenir: adı ya da ölçüsü değişen satır atölyede de güncellenir.</p>
   <div class="sticky bottom-0 bg-slate-100/90 backdrop-blur py-3"><button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button></div>
 </form>
+
+<section id="optimizasyon" class="bg-white rounded-xl border border-slate-200 px-5 py-4 mt-5 text-sm scroll-mt-4">
+  <h2 class="font-semibold text-base">Optimizasyon · kesim planı</h2>
+  <p class="text-xs text-slate-500 mt-1 max-w-4xl">Açıkken müşteri sipariş formunda <b>Optimize et</b>'e basar: kaç levha gideceği, fire ve her levhanın kesim yerleşimi TitaniumCam'in kendi motoruyla bu sunucuda hesaplanır.
+    Plan siparişle birlikte atölyeye gider ve orada aynen kesilir. Makine ayarları (testere, kırpma, kademe, paket) atölyedeki TitaniumCam'den gelir; buradan değiştirilemez ve müşteriye gösterilmez.</p>
+  <div class="mt-3 space-y-1.5">
+    {% if opt.motor_var and opt.motor %}<div class="text-emerald-800">✓ Ebatlama motoru kurulu: <b>{{ opt.motor }}</b></div>
+    {% elif opt.motor_var %}<div class="text-red-800 bg-red-50 border border-red-200 rounded-lg px-3 py-2 font-medium">⚠ Ebatlama motoru bulundu ama çalışmıyor (numpy kurulu mu?). Optimizasyon yapılamaz; siparişler plansız gider.</div>
+    {% else %}<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium">⚠ Ebatlama motoru sunucuda kurulu değil. Motor dosyaları gizlidir, depoda tutulmaz: <span class="font-mono">deploy/ebatlama_motor_kur.sh</span> ile kurulur. Kurulana kadar siparişler plansız gider.</div>{% endif %}
+    {% if not opt.ayarlar %}<div class="text-amber-800 bg-amber-50 border border-amber-200 rounded-lg px-3 py-2 font-medium">⚠ Atölyeden kesim ayarı gelmemiş. TitaniumCam, Ebatlama sayfası açıldığında ayarı kendisi gönderir (<span class="font-mono">POST /api/titanium/v1/cutting-settings</span>). Ayar gelene kadar optimizasyon yapılamaz.</div>{% endif %}
+  </div>
+  {% if opt.ayarlar %}
+  <div class="overflow-x-auto mt-3"><table class="w-full text-sm">
+    <thead class="text-xs text-slate-500 bg-slate-50"><tr><th class="p-2 text-left">İstasyon</th><th class="p-2 text-left">Geldi</th><th class="p-2 text-left">Ayar kimliği</th><th class="p-2 text-right">Testere</th><th class="p-2 text-right">Kırpma</th>
+      <th class="p-2 text-right">Kademe</th><th class="p-2 text-left">Öncelik</th><th class="p-2 text-left">Makine</th><th class="p-2 text-left">Paket</th><th class="p-2 text-left">Motor</th></tr></thead>
+    <tbody>{% for a in opt.ayarlar %}
+    <tr class="border-t border-slate-100{% if a.station == opt.aktif %} bg-emerald-50{% endif %}">
+      <td class="p-2 font-medium">{{ a.station }}{% if a.station == opt.aktif %} <span class="rounded bg-emerald-600 text-white px-1.5 text-xs font-semibold">kullanılan</span>{% endif %}</td>
+      <td class="p-2 whitespace-nowrap">{{ a.received_at[:16] }}</td><td class="p-2 font-mono text-xs">{{ a.settings_id }}</td>
+      <td class="p-2 text-right tabular-nums">{{ a.paket.kerf_mm }}</td><td class="p-2 text-right tabular-nums">{{ a.paket.trim_mm }}</td><td class="p-2 text-right tabular-nums">{{ a.paket.levels }}</td>
+      <td class="p-2">{{ a.paket.priority }}</td><td class="p-2">{{ a.paket.machine }}</td>
+      <td class="p-2 whitespace-nowrap">{% if a.paket.book_sheets %}{{ a.paket.book_sheets }} levha{% else %}{{ a.paket.book_height_mm }} mm{% endif %}</td>
+      <td class="p-2 text-xs">{{ a.engine }}{% if opt.motor and a.engine and a.engine != opt.motor %}<div class="text-amber-800 font-semibold">⚠ sunucudaki motor farklı: {{ opt.motor }}</div>{% endif %}</td>
+    </tr>{% endfor %}</tbody></table></div>
+  {% endif %}
+  <form method="post" action="/titaniumcam/ebat/optimizasyon" class="flex flex-wrap items-end gap-x-5 gap-y-3 mt-4">
+    <label class="block"><span class="text-xs font-medium text-slate-500">Optimizasyon</span>
+      <select name="acik" class="mt-1 block border border-slate-300 rounded-lg px-3 py-2 bg-white font-medium"><option value="0">Kapalı</option><option value="1"{% if opt.acik %} selected{% endif %}>Açık</option></select></label>
+    <label class="block"><span class="text-xs font-medium text-slate-500">Kesim istasyonu</span>
+      <select name="istasyon" class="mt-1 block border border-slate-300 rounded-lg px-3 py-2 bg-white"><option value="">Son ayar gönderen istasyon</option>
+        {% for a in opt.ayarlar %}<option value="{{ a.station }}"{% if a.station == opt.istasyon %} selected{% endif %}>{{ a.station }}</option>{% endfor %}</select></label>
+    <button class="bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-5 py-2 font-semibold">Optimizasyon ayarını kaydet</button>
+    <span class="text-xs text-slate-500 basis-full">Şu an: <b class="{{ 'text-emerald-700' if opt.acik and opt.ayarlar else 'text-slate-700' }}">{% if opt.acik and opt.ayarlar %}açık — sipariş yalnız güncel planla gönderilir{% elif opt.acik %}açık ama atölye ayarı yok — siparişler plansız gider{% else %}kapalı — siparişler plansız gider, atölye kendisi optimize eder{% endif %}</b></span>
+  </form>
+</section>
 <script>
 const yeniSatir = t => { const s = t.lastElementChild.cloneNode(true);
   s.querySelectorAll('input').forEach(i => i.value = ''); s.classList.remove('bg-amber-50', 'opacity-50'); t.appendChild(s); return s; };

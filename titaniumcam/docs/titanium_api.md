@@ -150,7 +150,8 @@ API yalnız kabin (dolap) siparişlerini taşır.
 # Online ebatlama — kesim siparişleri
 
 Müşteri `/magaza/ebat` sayfasında kesim listesini girer (ya da Excel yükler), yönetici `/titaniumcam/ebat` sayfasında onaylar,
-TitaniumCam Ebatlama sayfası onaylı siparişleri buradan çeker. Optimizasyon ve makine dosyası TitaniumCam'de kalır.
+TitaniumCam Ebatlama sayfası onaylı siparişleri buradan çeker. Makine dosyası TitaniumCam'de kalır. Optimizasyon açıksa
+(aşağıda *Optimizasyon*) levha yerleşimi sunucuda TitaniumCam'in kendi motoruyla kurulur ve siparişle birlikte `plan` alanında gider.
 
 Anahtar: Yönetici → TitaniumCam API. Anahtarda **kesim** izni olmalı; her atölye bilgisayarına ayrı anahtar verin
 ("aynı istasyon" = aynı anahtar + aynı istasyon adı). Hata gövdesi her zaman JSON nesnesidir: `{"error": "..."}`.
@@ -162,6 +163,7 @@ Anahtar: Yönetici → TitaniumCam API. Anahtarda **kesim** izni olmalı; her at
 | `POST /cutting-orders/{id}/claim` | `{"station","app","version"}` → 200 alındı / 409 başka istasyon / 404 yok, iptal, onaysız / 400 `station required` |
 | `POST /cutting-orders/{id}/status` | `{"station","status","note"}` — `nested`, `in_production`, `done`, `released` (havuza geri), `rejected` (not zorunlu) |
 | `GET /cutting-materials?station=CNC-1` | Levha (stok adediyle) ve bant listesi; yalnız okuma, sayfalama yok (aşağıda) |
+| `POST /cutting-settings` | Atölyenin kesim ayarı (TitaniumCam gönderir) → `{"ok": true}`; `schema` 1 değilse 400 (aşağıda) |
 
 Sipariş kimliği `E-<numara>` biçimindedir ve değişmez. Satırda `material` / `thickness_mm` yalnız siparişinkinden farklıysa,
 `grain_locked` yalnız müşteri seçtiyse yer alır. Onaylı ama alınmamış sipariş yönetici tarafından değiştirilirse onay kalkar
@@ -218,6 +220,65 @@ curl -s -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Accept:
   {"id": "B-1", "code": "0.8", "description": "Beyaz 0.8", "thickness_mm": 0.8, "height_mm": 22, "color": "Beyaz", "price_m": 2.1, "glue_m": 0.2},
   {"id": "B-2", "code": "1", "description": "Beyaz 1", "thickness_mm": 1, "height_mm": 22, "color": "Beyaz", "price_m": 2.6}]}
 ```
+
+## Optimizasyon — `POST /cutting-settings` ve siparişteki `plan`
+
+Müşteri sipariş formunda **Optimize et**'e basar; sunucu TitaniumCam'in ebatlama motorunu ayrı bir süreçte çalıştırır, planı saklar
+ve gösterir (levha, desen, fire, her levhanın yerleşimi). Sipariş gönderilince sunucunun sakladığı plan siparişe bağlanır; onaylı
+sipariş `GET /cutting-orders` cevabında `plan` alanıyla gider ve atölye aynı planı keser.
+
+- **Varsayılan olarak kapalıdır.** Yönetici → Kesim siparişleri → Malzemeler ve bantlar → *Optimizasyon* bölümünden açılır.
+  Kapalıyken, atölyeden ayar gelmemişken ya da motor kurulu değilken sipariş plansız gider; TitaniumCam kendisi optimize eder.
+- **Motor depoda yoktur** (gizli): `ebatlama_servis.py`, `ebatlama_opt.py`, `ebatlama_ptx.py` sunucuda `/opt/ebatlama_motor`
+  klasöründe durur (`EBATLAMA_MOTOR_DIR` ile değişir). Kurulum: `bash deploy/ebatlama_motor_kur.sh /yol/klasör-ya-da-zip`
+  (dosyaları kopyalar, `numpy` kurar, belgedeki örnek işi çalıştırıp sonucu yazar). Ayrı servis ya da port yoktur; motor dışarıdan
+  çağrılamaz, kodu tarayıcıya gitmez. Site motoru değiştirmez: `ebat_isci.py` yalnız `ES.optimize(istek)` çağırır.
+- **Ayar atölyeden gelir.** TitaniumCam ayar paketini `POST /cutting-settings` ile gönderir; istasyon başına son paket olduğu gibi
+  saklanır ve motora değiştirilmeden verilir. Web ayarı değiştiremez, müşteriye göstermez. Gövde en çok 8 KB; `schema` 1 olmalı,
+  öteki alanlar sayı, `true` / `false` ya da en çok 80 karakterlik metin olmalı, `settings_id` zorunlu — değilse `400`
+  (büyük gövde `413`) ve eski paket kalır. Birden çok istasyon ayar gönderiyorsa yönetici kesim istasyonunu seçer; seçilmemişse
+  son gönderen istasyonun paketi kullanılır.
+- **Plan yalnız sunucuda kurulur.** Tarayıcıdan gelen plan hiçbir uçta okunmaz. Müşteri yalnız kendi planını görür; atölye ayarı,
+  kesim / paket sayısı, motor sürümü ve ayar kimliği müşteriye gitmez.
+- **Plan ne zaman eskir:** satırın malzemesi, kalınlığı, boyu, eni, adedi ya da damarı; kullanılan malzemenin levha satırı (ölçü,
+  damar, stok 0); ya da atölye ayarı (`settings_id`) değişince. Ad, bant ve not planı eskitmez. Optimizasyon açıkken sipariş yalnız
+  güncel planla gönderilir; motor hata verdiyse (ya da liste 1000 satırı / 20 000 parçayı aşıyorsa) plansız gönderilebilir.
+- **Gönderilmiş siparişin planı değişmez.** Levha ölçüsü ya da atölye ayarı sonradan değişirse yönetici onay ekranında uyarılır
+  ("Levha ölçüsü değişti", "Plan eski ayarla kuruldu, atölyede kesilemeyebilir") ve plan yine gönderilir: son sözü TitaniumCam
+  söyler. Yönetici **Yeniden optimize et** ile planı yeniler (onaylı ama alınmamış siparişte onay kalkar). Yönetici satırları
+  değiştirirse eski plan silinir ve gönderilmez.
+- **Fiyat:** planlı siparişte levha sayısı tahminden değil plandan gelir (levha sayısı × levha fiyatı + levha başına kesim ücreti
+  + bant metresi). Stok planı sınırlamaz; plan stoktan fazla levha istiyorsa yönetici ekranında "Stok yetmiyor" yazar.
+- Sınırlar: müşteri başına aynı anda tek optimizasyon (yenisi eskisini iptal eder), dakikada en çok 6, iş başına en çok 60 sn.
+- `plan` motorun çıktısıdır, olduğu gibi gider (alan silinmez, yuvarlanmaz). Motora verilen `line_no` satırın sipariş içindeki
+  sırasıdır ve belgedeki örnek gibi metindir (`"1"`); `lines[].line_no` ise eskisi gibi sayıdır (`1`).
+
+```bash
+curl -s -X POST -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Content-Type: application/json; charset=utf-8" \
+     -d '{"schema": 1, "engine": "titaniumcam-ebatlama/2026.12.13", "station": "CNC-1", "settings_id": "7b5b0e99975bfc49", "priority": "fire",
+          "kerf_mm": 4.4, "trim_mm": 10.0, "levels": 3, "board_rotation": true, "book_height_mm": 70.0, "book_sheets": 0, "machine": "gabbiani"}' \
+     "$S/cutting-settings"
+# → {"ok": true}
+curl -s -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" "$S/cutting-orders?status=approved&unclaimed=1&station=CNC-1"
+```
+
+Planlı siparişin cevabı (kısaltılmış; veriler uydurmadır):
+
+```json
+{"orders": [
+  {"id": "E-1001", "order_no": "EB101001", "customer": "Deneme Mobilya", "project": "Mutfak", "approved_at": "2026-12-13T10:00:00+03:00",
+   "note": "", "material": "Beyaz", "thickness_mm": 18,
+   "lines": [{"line_no": 1, "name": "Yan", "length_mm": 720, "width_mm": 560, "qty": 4, "edges": ["", "", "", ""], "note": ""},
+             {"line_no": 2, "name": "Raf", "length_mm": 764, "width_mm": 540, "qty": 2, "edges": ["", "", "", ""], "note": ""}],
+   "plan": {"schema": 1, "engine": "titaniumcam-ebatlama/2026.12.13", "settings_id": "7b5b0e99975bfc49",
+            "materials": [{"material": "Beyaz", "thickness_mm": 18.0, "board_length_mm": 2800.0, "board_width_mm": 2070.0, "boards": 1,
+                           "layouts": [{"repeat": 1, "turn": 0, "fill_pct": 42.06,
+                                        "parts": [{"line_no": "2", "x": 10.0, "y": 10.0, "length": 540.0, "width": 764.0, "rotated": true}]}]}],
+            "unplaced": [], "errors": [], "totals": {"boards": 1}}}]}
+```
+
+Kabul testleri: `python3 -m pytest tests/test_ebat_opt.py -v` (web akışı, sahte motorla). Motorun kendi sonucu yalnız gerçek motorla
+sınanır: `EBATLAMA_GERCEK_MOTOR=/opt/ebatlama_motor python3 -m pytest tests/test_ebat_opt.py -v`.
 
 ## Güvenlik duvarı
 

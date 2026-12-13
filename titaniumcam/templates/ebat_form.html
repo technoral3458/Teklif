@@ -45,7 +45,7 @@
   <form method="post" action="/titaniumcam/ebat/{{ o.id }}/fiyat" class="bg-white rounded-xl border border-slate-200 mb-4" id="fiyatKart">
     <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h2 class="font-semibold text-base text-slate-900">Fiyat · plaka hesabı</h2>
-      <span class="text-xs text-slate-500">Levha sayısı tahmindir; TitaniumCam'in gerçek optimizasyonu farklı çıkarsa plaka adedini ya da tutarı elle düzeltin.</span>
+      <span class="text-xs text-slate-500">{% if fiyat.gruplar|selectattr('plan')|list %}Levha sayısı kesim planındandır ("plan" yazan satırlar); atölyede yeniden optimize edilirse plaka adedini ya da tutarı elle düzeltin.{% else %}Levha sayısı tahmindir; TitaniumCam'in gerçek optimizasyonu farklı çıkarsa plaka adedini ya da tutarı elle düzeltin.{% endif %}</span>
     </div>
     <div class="overflow-x-auto"><table class="w-full text-sm">
       <thead class="text-xs text-slate-500 bg-slate-50"><tr><th class="p-2 pl-4 text-left">Malzeme</th><th class="p-2 text-left">Levha</th><th class="p-2 text-right">Hesaplanan plaka</th>
@@ -57,7 +57,7 @@
           {% if g.sigmayan %}<div class="text-xs text-amber-700">{{ g.sigmayan }} parça levhaya sığmıyor: plaka sayısına katılmadı</div>{% endif %}
           {% if g.sinir %}<div class="text-xs text-amber-700">Parça sayısı tahmin sınırını aşıyor</div>{% endif %}</td>
         <td class="p-2 whitespace-nowrap">{{ g.levha }}</td>
-        <td class="p-2 text-right tabular-nums">{{ g.plaka }} <span class="text-xs text-slate-400">· fire %{{ '%g'|format(g.fire) }}</span></td>
+        <td class="p-2 text-right tabular-nums">{{ g.plaka }} <span class="text-xs text-slate-400">· fire %{{ '%g'|format(g.fire) }}</span>{% if g.plan %} <span class="rounded bg-emerald-100 text-emerald-800 px-1.5 text-xs font-semibold">plan</span>{% endif %}</td>
         <td class="p-2 text-right"><input name="plaka" value="{{ g.plaka_son if g.elle else '' }}" inputmode="numeric" placeholder="{{ g.plaka }}" class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-right{% if g.elle %} bg-amber-50 font-semibold{% endif %}" aria-label="{{ g.malzeme }} plaka adedi"></td>
         <td class="p-2 text-right tabular-nums whitespace-nowrap">{% if g.levha_fiyat is none %}<a href="/titaniumcam/ebat/tanim" class="text-red-700 font-semibold underline">fiyat girilmemiş</a>{% else %}{{ '{:,.2f}'.format(g.levha_fiyat).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺{% endif %}</td>
         <td class="p-2 text-right tabular-nums whitespace-nowrap">{{ '{:,.2f}'.format(g.kesim).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺</td>
@@ -161,7 +161,7 @@
   <div id="genelHata" class="hidden bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-2.5 mb-4 font-medium"></div>
 
   {# ── tablo ── #}
-  <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto mb-28">
+  <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto mb-4">
     <table class="w-full text-sm">
       <thead class="bg-slate-50 text-slate-500 text-xs"><tr>
         <th class="p-2 text-left w-8">No</th><th class="p-2 text-left">Ad</th><th class="p-2 text-left">Malzeme</th>
@@ -175,11 +175,51 @@
       <span id="geriAlYazi" class="text-slate-700"></span><button type="button" id="geriAlDugme" class="sd" style="margin-left:0">Geri al</button></div>
   </div>
 
+  {# ── kesim planı: özet ve desen çizimleri (plan sunucuda kurulur; burada yalnız gösterilir) ── #}
+  <style>
+    @keyframes planDon { to { transform: rotate(360deg); } }
+    .planDonen { width: 22px; height: 22px; border: 3px solid #a7f3d0; border-top-color: #059669; border-radius: 50%; animation: planDon .8s linear infinite; flex: none; }
+    @media (prefers-reduced-motion: reduce) { .planDonen { animation-duration: 2.4s; } }
+    #planDesenler svg text { font-family: inherit; font-weight: 600; fill: #0f172a; }
+    #planKart.eski #planOzet, #planKart.eski #planDesenler { opacity: .45; }
+  </style>
+  <svg width="0" height="0" class="absolute" aria-hidden="true"><defs>
+    <pattern id="kirpmaTarama" patternUnits="userSpaceOnUse" width="14" height="14" patternTransform="rotate(45)"><rect width="14" height="14" fill="#e2e8f0"/><rect width="5" height="14" fill="#475569"/></pattern></defs></svg>
+  <div id="planKart" class="{% if not (yonetici and pb) %}hidden {% endif %}bg-white rounded-xl border border-slate-200 mb-4">
+    <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-center gap-x-3 gap-y-1">
+      <h2 class="font-semibold text-base text-slate-900">Kesim planı</h2>
+      <span id="planDurum" class="text-xs font-semibold"></span>
+      {% if yonetici and pb and pb.acik and pb.atolye and o.status in ('bekliyor', 'onayli') and not o.claimed_by %}
+      <button type="button" id="yOptimize" class="ml-auto border border-slate-300 bg-white rounded-lg px-4 py-2 font-semibold hover:border-emerald-500 disabled:opacity-50"
+        title="Siparişi kayıtlı satırlarıyla, atölyenin son ayarıyla yeniden optimize eder ve yeni planı bağlar">{{ 'Yeniden optimize et' if pb.var else 'Optimize et' }}</button>
+      {% endif %}
+    </div>
+    {% if yonetici and pb %}
+    <div class="px-4 py-3 border-b border-slate-100 text-xs text-slate-600 space-y-1.5" id="planBilgi">
+      {% if pb.plan %}<div>Planın ayarı: <b class="text-slate-900">{{ pb.plan.kimlik }}</b> · testere {{ pb.plan.kerf_mm }} · kırpma {{ pb.plan.trim_mm }} · kademe {{ pb.plan.levels }}
+        <span class="text-slate-400">· {{ pb.plan.zaman }}{% if pb.plan.motor %} · {{ pb.plan.motor }}{% endif %}</span></div>
+      {% else %}<div class="text-slate-700">Bu siparişin kesim planı yok: atölye kendisi optimize eder; levha sayısı müşterinin gördüğü tahminden farklı çıkabilir.</div>{% endif %}
+      {% if pb.atolye %}<div>Atölyenin son ayarı: <b class="text-slate-900">{{ pb.atolye.kimlik }}</b> · testere {{ pb.atolye.kerf_mm }} · kırpma {{ pb.atolye.trim_mm }} · kademe {{ pb.atolye.levels }}
+        <span class="text-slate-400">· {{ pb.atolye.istasyon }} · {{ pb.atolye.zaman }}</span></div>
+      {% else %}<div>Atölyeden kesim ayarı gelmemiş: optimizasyon yapılamaz.</div>{% endif %}
+      {% if not pb.acik %}<div>Optimizasyon kapalı. <a href="/titaniumcam/ebat/tanim#optimizasyon" class="text-emerald-700 font-semibold underline">Aç</a></div>{% endif %}
+      {% if pb.acik and not pb.motor_var %}<div class="text-amber-800 bg-amber-50 rounded px-2 py-1 font-semibold">⚠ Ebatlama motoru sunucuda kurulu değil: siparişler plansız gider.</div>{% endif %}
+      {% for u in pb.uyari %}<div class="text-amber-800 bg-amber-50 rounded px-2 py-1 font-semibold">⚠ {{ u }}</div>{% endfor %}
+    </div>
+    {% endif %}
+    <div id="planBekle" class="hidden px-4 py-5 flex items-center gap-3 text-slate-700" role="status"><span class="planDonen"></span>
+      <span><b>Optimizasyon yapılıyor…</b> <span class="text-slate-500">Bu işlem bir dakikaya kadar sürebilir; sayfayı kullanmaya devam edebilirsiniz.</span></span></div>
+    <div id="planHata" class="hidden mx-4 my-3 bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-2.5 font-medium" role="alert"></div>
+    <div id="planOzet"></div>
+    <div id="planDesenler" class="px-4 pb-4"></div>
+  </div>
+
   {% if yonetici and gunluk %}
-  <details class="bg-white rounded-xl border border-slate-200 mb-28 -mt-24"><summary class="px-4 py-3 cursor-pointer font-medium text-slate-600 select-none">Kayıtlar ({{ gunluk|length }})</summary>
+  <details class="bg-white rounded-xl border border-slate-200 mb-4"><summary class="px-4 py-3 cursor-pointer font-medium text-slate-600 select-none">Kayıtlar ({{ gunluk|length }})</summary>
     <table class="w-full text-xs"><tbody>{% for g in gunluk %}<tr class="border-t border-slate-100"><td class="p-2 whitespace-nowrap text-slate-500">{{ g.created_at[:16] }}</td><td class="p-2 font-medium">{{ g.olay }}</td><td class="p-2">{{ g.station }}</td><td class="p-2 text-slate-500">{{ g.note }}</td><td class="p-2 text-slate-400">{{ g.ip }}</td></tr>{% endfor %}</tbody></table></details>
   {% endif %}
 
+  <div class="h-28" aria-hidden="true"></div>
   {# ── özet ── #}
   <div class="fixed bottom-0 inset-x-0 {% if yonetici %}lg:left-60{% endif %} bg-white/95 backdrop-blur border-t border-slate-200 z-30 print:hidden">
     <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
@@ -191,6 +231,8 @@
       <div class="ml-auto flex gap-2">
         {% if yonetici %}<button type="button" id="kaydet" class="bg-slate-900 hover:bg-slate-800 disabled:bg-slate-300 text-white font-semibold rounded-lg px-5 py-2.5">Değişiklikleri kaydet</button>
         {% else %}<button type="button" id="kaydet" class="border border-slate-300 bg-white font-semibold rounded-lg px-4 py-2.5 hover:border-emerald-500">Taslağı kaydet</button>
+        <button type="button" id="optimize" class="hidden border-2 border-emerald-600 text-emerald-700 bg-white hover:bg-emerald-50 disabled:border-slate-300 disabled:text-slate-400 disabled:cursor-not-allowed font-bold rounded-lg px-4 py-2.5"
+          title="Kaç levha gideceğini, fireyi ve her levhanın kesim yerleşimini hesaplar">Optimize et</button>
         <button type="button" id="gonder" class="bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 disabled:cursor-not-allowed text-white font-bold rounded-lg px-5 py-2.5">Siparişi gönder</button>{% endif %}
       </div>
       {% endif %}
@@ -267,17 +309,99 @@
     $('#oSatir').textContent = z.satir; $('#oParca').textContent = z.parca; $('#oM2').textContent = z.m2.toLocaleString('tr-TR', {minimumFractionDigits: 2});
     $('#oBant').textContent = z.bant.length ? 'Bant: ' + z.bant.map(b => `${b.kod} → ${b.metre.toLocaleString('tr-TR', {maximumFractionDigits: 3})} m`).join(' · ') : '';
     const f = o.fiyat || {gruplar: []}, para = x => x.toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₺';
-    $('#oFiyat').innerHTML = !f.gruplar.length ? '' : 'Tahmini: ' + f.gruplar.map(g => `${esc(g.malzeme)} ${g.kalinlik} → <b>${g.plaka}</b> plaka`).join(' · ') +
+    const planli = f.gruplar.length && f.gruplar.every(g => g.plan);
+    $('#oFiyat').innerHTML = !f.gruplar.length ? '' : (planli ? 'Plan: ' : 'Tahmini: ') + f.gruplar.map(g => `${esc(g.malzeme)} ${g.kalinlik} → <b>${g.plaka}</b> plaka`).join(' · ') +
       (f.tutar != null ? ` · <b class="text-sm text-slate-900">${para(f.tutar)}</b>` : '');
-    $('#oFiyat').title = 'Levha sayısı tahmindir; kesin sayı ve tutar onayda belirlenir.';
+    $('#oFiyat').title = planli ? 'Levha sayısı kesim planındandır.' : 'Levha sayısı tahmindir; kesin sayı ve tutar onayda belirlenir.';
     const gh = (o.hata || []).filter(h => L.length || h !== 'Satır yok' && (L.length || h.indexOf('Varsayılan') < 0));
     $('#genelHata').textContent = gh.join(' · '); $('#genelHata').classList.toggle('hidden', !gh.length);
     const d = $('#oDurum');
     d.textContent = !L.length ? '' : o.bozuk ? '✕ Hatalı satır var' : o.uyarili ? '⚠ Uyarılı satır var' : '✓ Hazır';
     d.className = 'text-xs font-semibold ' + (o.bozuk ? 'text-red-700' : o.uyarili ? 'text-amber-700' : 'text-emerald-700');
     if ($('#gonder')) $('#gonder').disabled = !!o.bozuk || !L.length;
-    if ($('#kaydet') && {{ 'true' if yonetici else 'false' }}) $('#kaydet').disabled = !!o.bozuk || !L.length;
+    if ($('#kaydet') && YON) $('#kaydet').disabled = !!o.bozuk || !L.length;
+    opt = o.opt || {acik: false}; bozuk = !!o.bozuk;
+    if (opt.plan && opt.plan !== planId) planYukle(opt.plan); else planCiz();
   }
+
+  // ── kesim planı: sunucunun sakladığı plan gösterilir; tarayıcı plan göndermez ──
+  const YON = {{ 'true' if yonetici else 'false' }}, bekle = ms => new Promise(r => setTimeout(r, ms));
+  const tr = (x, n) => Number(x).toLocaleString('tr-TR', {minimumFractionDigits: n, maximumFractionDigits: n}), olcu = x => Number(x).toLocaleString('tr-TR', {maximumFractionDigits: 1, useGrouping: false});
+  let opt = {acik: false}, bozuk = false, planId = null, planVeri = null, optSira = 0, optCalisiyor = false, planMesaj = '', hepsi = false;
+  async function planYukle(pid) {
+    planId = pid; planVeri = null;
+    try { const r = await fetch(V.yol.plan + '/' + pid); if (r.ok) { const v = await r.json(); if (planId === pid) planVeri = v; } } catch (e) { /* plan gösterilemezse sipariş yine gönderilebilir */ }
+    planCiz();
+  }
+  function desenSvg(m, d, kirpma) {
+    const B = m.boy, E = m.en, cz = Math.max(B, E) / 520, enAz = B / 62, enCok = B / 36;
+    let s = `<svg viewBox="0 0 ${B} ${E}" class="w-full h-auto block rounded" role="img" aria-label="Levha ${olcu(B)} × ${olcu(E)} mm, ${d.parcalar.length} parça"><rect width="${B}" height="${E}" fill="#cbd5e1"/>`;
+    if (kirpma > 0) s += `<rect width="${kirpma}" height="${E}" fill="url(#kirpmaTarama)"/><rect width="${B}" height="${kirpma}" fill="url(#kirpmaTarama)"/>`;
+    for (const [no, x, y, l, w] of d.parcalar) {
+      const ad = (L[no - 1] || {}).name || '', yazi = `${olcu(l)} × ${olcu(w)}`, dik = w > l * 1.25, a = dik ? w : l, b = dik ? l : w, cx = x + l / 2, cy = y + w / 2;
+      s += `<rect x="${x}" y="${y}" width="${l}" height="${w}" fill="#fff" stroke="#334155" stroke-width="${cz}"><title>${esc(no)}. satır${ad ? ' · ' + esc(ad) : ''} · ${yazi}</title></rect>`;
+      const don = dik ? ` transform="rotate(-90 ${cx} ${cy})"` : '';
+      let fs = Math.min(enCok, b * 0.3, a / (Math.max(ad.length, yazi.length) * 0.6));
+      if (ad && fs >= enAz) s += `<text x="${cx}" y="${cy - fs * 0.2}" text-anchor="middle" font-size="${fs}"${don}>${esc(ad)}</text><text x="${cx}" y="${cy + fs * 0.95}" text-anchor="middle" font-size="${fs * 0.9}" style="font-weight:500"${don}>${yazi}</text>`;
+      else { fs = Math.min(enCok, b * 0.55, a / (yazi.length * 0.6)); if (fs >= enAz) s += `<text x="${cx}" y="${cy + fs * 0.35}" text-anchor="middle" font-size="${fs}"${don}>${yazi}</text>`; }
+    }
+    return s + `<rect width="${B}" height="${E}" fill="none" stroke="#0f172a" stroke-width="${cz * 1.6}"/></svg>`;
+  }
+  function planCiz() {
+    const k = $('#planKart'), p = planVeri, guncel = !!p && (!DZ || opt.plan === planId);
+    k.classList.toggle('hidden', !(YON && k.querySelector('#planBilgi')) && !p && !optCalisiyor && !planMesaj);
+    k.classList.toggle('eski', !!p && !guncel);
+    $('#planBekle').classList.toggle('hidden', !optCalisiyor);
+    $('#planHata').textContent = planMesaj; $('#planHata').classList.toggle('hidden', !planMesaj);
+    const d = $('#planDurum');
+    d.textContent = !p ? '' : guncel ? '✓ Güncel' : (YON ? 'Eski: formdaki satırlar plandan farklı' : 'Eski: liste değişti — yeniden Optimize et\'e basın');
+    d.className = 'text-xs font-semibold ' + (guncel ? 'text-emerald-700' : 'text-amber-700');
+    const ob = $('#optimize');
+    if (ob) { ob.classList.toggle('hidden', !opt.acik); ob.disabled = bozuk || !L.length || optCalisiyor; ob.textContent = optCalisiyor ? 'Optimize ediliyor…' : (p && guncel ? '✓ Optimize edildi' : 'Optimize et'); }
+    if (!p) { $('#planOzet').innerHTML = $('#planDesenler').innerHTML = ''; return; }
+    const kotu = [...p.hatalar.map(h => `${esc(h.no)}. satır${(L[h.no - 1] || {}).name ? ' (' + esc(L[h.no - 1].name) + ')' : ''}: ${esc(h.neden)} — düzeltilmeden sipariş gönderilemez`),
+                  ...p.sigmayan.map(h => `${esc(h.no)}. satır${(L[h.no - 1] || {}).name ? ' (' + esc(L[h.no - 1].name) + ')' : ''}: ${h.adet} adet ${esc(h.neden)}`)];
+    const sut = (m, kalin) => `<td class="p-2 text-right tabular-nums${kalin}">${m.levha}</td><td class="p-2 text-right tabular-nums${kalin}">${m.desen}</td><td class="p-2 text-right tabular-nums${kalin}">%${tr(m.fire, 2)}</td>
+      <td class="p-2 text-right tabular-nums">${tr(m.parca_m2, 2)}</td><td class="p-2 text-right tabular-nums">${tr(m.levha_m2, 2)}</td>` + (YON ? `<td class="p-2 text-right tabular-nums">${m.kesim == null ? '' : m.kesim}</td><td class="p-2 pr-4 text-right tabular-nums">${m.paket == null ? '' : m.paket}</td>` : '');
+    $('#planOzet').innerHTML = `<div class="overflow-x-auto"><table class="w-full text-sm"><thead class="text-xs text-slate-500 bg-slate-50"><tr><th class="p-2 pl-4 text-left">Malzeme</th><th class="p-2 text-left">Levha ölçüsü</th>
+      <th class="p-2 text-right">Levha</th><th class="p-2 text-right">Desen</th><th class="p-2 text-right">Fire</th><th class="p-2 text-right">Parça m²</th><th class="p-2 text-right">Levha m²</th>${YON ? '<th class="p-2 text-right">Kesim</th><th class="p-2 pr-4 text-right">Paket</th>' : ''}</tr></thead><tbody>` +
+      p.malzemeler.map(m => `<tr class="border-t border-slate-100"><td class="p-2 pl-4 font-medium text-slate-900">${esc(m.malzeme)} ${olcu(m.kalinlik)} mm</td><td class="p-2 whitespace-nowrap">${olcu(m.boy)} × ${olcu(m.en)}</td>${sut(m, ' font-semibold')}</tr>`).join('') +
+      (p.malzemeler.length > 1 ? `<tr class="border-t-2 border-slate-200 bg-slate-50"><td class="p-2 pl-4 font-semibold" colspan="2">Toplam</td>${sut(p.toplam, ' font-bold')}</tr>` : '') + '</tbody></table></div>' +
+      (kotu.length ? `<ul class="mx-4 my-3 bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-2.5 font-medium space-y-0.5" id="planSorun">${kotu.map(x => `<li>✕ ${x}</li>`).join('')}</ul>` : '');
+    const toplam = p.malzemeler.reduce((n, m) => n + m.desenler.length, 0), sinir = hepsi ? Infinity : 24;
+    let cizilen = 0, h = '';
+    for (const m of p.malzemeler) {
+      if (cizilen >= sinir) break;
+      const ds = m.desenler.slice(0, sinir - cizilen);
+      h += `<h3 class="mt-4 mb-2 font-semibold text-slate-900">${esc(m.malzeme)} ${olcu(m.kalinlik)} mm <span class="font-normal text-slate-500">· levha ${olcu(m.boy)} × ${olcu(m.en)}</span></h3><div class="grid lg:grid-cols-2 gap-4">` +
+        ds.map((d, i) => `<figure class="m-0"><figcaption class="text-xs text-slate-600 mb-1"><b class="text-slate-900">Desen ${i + 1}</b> · ×${d.tekrar} · doluluk %${tr(d.doluluk, 1)}</figcaption>${desenSvg(m, d, p.kirpma)}</figure>`).join('') + '</div>';
+      cizilen += ds.length;
+    }
+    $('#planDesenler').innerHTML = h + (toplam > cizilen ? `<button type="button" id="planHepsi" class="sd mt-4" style="margin-left:0">Tüm desenleri göster (${toplam})</button>` : '') +
+      '<p class="mt-3 text-xs text-slate-500">Beyaz kutular parça, gri alan fire, taralı şerit levhanın kırpma payıdır. Sıfır noktası sol üst köşedir.</p>';
+  }
+  $('#planDesenler').addEventListener('click', e => { if (e.target.closest('#planHepsi')) { hepsi = true; planCiz(); } });
+  async function isBekle(o, n) {                               // iş bitene kadar durumu sorar → son durum
+    for (let i = 0; o.durum === 'calisiyor' && i < 220; i++) {
+      await bekle(700); if (n !== optSira) return null;
+      const r = await fetch(V.yol.is + '/' + o.is); if (!r.ok) return {durum: 'hata'};
+      o = {...await r.json(), is: o.is};
+    }
+    return o;
+  }
+  if (V.plan) planYukle(V.plan);
+  if ($('#yOptimize')) $('#yOptimize').addEventListener('click', async e => {
+    if (kirli) return alert('Önce değişiklikleri kaydedin: sipariş kayıtlı satırlarıyla optimize edilir.');
+    if (V.onayli && !confirm('Onaylı siparişin planı değişirse onay kalkar; yeniden onaylamanız gerekir. Devam edilsin mi?')) return;
+    const n = ++optSira, dugme = e.currentTarget; optCalisiyor = true; planMesaj = ''; dugme.disabled = true; planCiz();
+    try {
+      const r = await fetch(V.yol.optimize, {method: 'POST'}); let o = await r.json();
+      if (!r.ok) throw o.hata || 'Optimizasyon yapılamadı';
+      o = await isBekle(o, n); if (!o) return;
+      if (o.durum !== 'bitti') throw 'Optimizasyon yapılamadı. Sipariş plansız onaylanabilir; atölye kendisi optimize eder.';
+      location.href = V.yol.liste + '?mesaj=' + encodeURIComponent('Kesim planı yenilendi');
+    } catch (x) { planMesaj = typeof x === 'string' ? x : 'Optimizasyon yapılamadı'; optCalisiyor = false; dugme.disabled = false; planCiz(); }
+  });
   function degisti() { kirli = true; ciz(); denetle(); }
 
   if (DZ) {
@@ -378,6 +502,23 @@
         kirli = false; return o;
       } catch (e) { alert('Bağlantı hatası; yeniden deneyin'); return null; } finally { dugme.disabled = false; }
     }
+    if ($('#optimize')) $('#optimize').addEventListener('click', async () => {
+      const n = ++optSira; optCalisiyor = true; planMesaj = ''; planCiz(); $('#planKart').scrollIntoView({block: 'nearest', behavior: 'smooth'});
+      try {
+        const r = await fetch(V.yol.optimize, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(govde())}); let o = await r.json();
+        if (n !== optSira) return;
+        if (r.status === 401) {                               // misafir: liste saklanır, girişten sonra geri gelir
+          try { localStorage.setItem('ebatBekleyen', JSON.stringify(govde())); } catch (x) { /* saklanamadıysa yine de girişe gider */ }
+          alert('Optimizasyon için giriş yapın. Listeniz saklandı; girişten sonra geri gelir.'); kirli = false;
+          location.href = '/magaza/giris?next=/magaza/ebat/yeni'; return;
+        }
+        if (!r.ok) { if (o.sorunlar) ozetYaz(o); throw o.hata || 'Optimizasyon yapılamadı'; }
+        o = await isBekle(o, n); if (!o) return;
+        if (o.durum === 'bitti') await planYukle(o.plan);
+        else if (o.durum !== 'iptal') throw 'Optimizasyon yapılamadı. Siparişi plansız gönderebilirsiniz; levha sayısı atölyede belirlenir.';
+      } catch (x) { if (n === optSira) planMesaj = typeof x === 'string' ? x : 'Optimizasyon yapılamadı. Siparişi plansız gönderebilirsiniz; levha sayısı atölyede belirlenir.'; }
+      finally { if (n === optSira) { optCalisiyor = false; planCiz(); denetle(); } }
+    });
     $('#kaydet').addEventListener('click', async e => {
       {% if yonetici %}if (V.alinmis && !confirm('Atölyeye alınmış sipariş. Değişiklik TitaniumCam\'e kendiliğinden gitmez. Yine de kaydedilsin mi?')) return;
       if (V.onayli && !V.alinmis && !confirm('Onaylı sipariş değişirse onay kalkar; yeniden onaylamanız gerekir. Devam edilsin mi?')) return;{% endif %}
@@ -387,7 +528,9 @@
       e.currentTarget.textContent = '✓ Kaydedildi'; setTimeout(() => { if ($('#kaydet')) $('#kaydet').textContent = 'Taslağı kaydet'; }, 1500);
     });
     if ($('#gonder')) $('#gonder').addEventListener('click', async e => {
-      if (!confirm('Sipariş onaya gönderilsin mi? Gönderdikten sonra değiştiremezsiniz.')) return;
+      if (optCalisiyor) return alert('Optimizasyon sürüyor; bitmesini bekleyin.');
+      if (opt.acik && opt.giris && !opt.plan && !opt.serbest) { alert('Sipariş güncel kesim planıyla gönderilir. Önce "Optimize et"e basın.'); $('#optimize').focus(); return; }
+      if (!confirm((opt.acik && !opt.plan && opt.not ? opt.not + '\n\n' : '') + 'Sipariş onaya gönderilsin mi? Gönderdikten sonra değiştiremezsiniz.')) return;
       const o = await yolla(V.yol.gonder, e.currentTarget); if (o && o.url) location.href = o.url;
     });
     addEventListener('beforeunload', e => { if (kirli) { e.preventDefault(); e.returnValue = ''; } });

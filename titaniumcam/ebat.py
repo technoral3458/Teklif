@@ -107,6 +107,8 @@ def satir_coz(ham, sip_mal, sip_kal, malzemeler, bantlar):
     boy, en = sayi(ham.get("length_mm")), sayi(ham.get("width_mm"))
     if boy is None or en is None or not (0 < boy <= OLCU_EN_COK) or not (0 < en <= OLCU_EN_COK):
         hata.append(f"Ölçü geçersiz (0–{OLCU_EN_COK:g} mm)")
+    elif any(abs(x * 10 - round(x * 10)) > 1e-6 for x in (boy, en)):          # kesim motoru ölçüyü bir ondalığa yuvarlar
+        hata.append("Ölçü en çok bir ondalık basamaklı olabilir (ör. 562,5)")
     q = sayi(ham.get("qty"))
     if q is None or q != int(q) or not (1 <= q <= ADET_EN_COK):
         hata.append("Adet geçersiz (tam sayı, 1–10000)")
@@ -465,6 +467,38 @@ def fiyat_hesapla(satirlar, malzemeler, bantlar, bas=15.0, son=15.0, testere=4.0
     fiyat = {b["kod"]: float(b.get("fiyat") or 0) for b in bantlar}
     return {"gruplar": out, "bantlar": [{"kod": b["kod"], "metre": b["metre"], "fiyat": fiyat.get(b["kod"], 0.0)}
                                         for b in ozet(satirlar, bas, son)["bant"]]}
+
+
+def plan_uygula(hesap, plan, satirlar, malzemeler):
+    """Plaka hesabındaki tahmini levha sayısının yerine kesim planındaki (motorun çıktısı) levha sayısını koyar.
+    Planda olmayan malzeme tahminde kalır. Levha fiyatı planın kullandığı levha ölçüsünün satırından alınır."""
+    if not isinstance(plan, dict):
+        return hesap
+    sigmayan = {}
+    for u in plan.get("unplaced") or []:
+        try:
+            s = satirlar[int(u.get("line_no")) - 1]
+            k = (s["material"].casefold(), round(float(s["thickness_mm"]), 2))
+            sigmayan[k] = sigmayan.get(k, 0) + int(u.get("qty") or 0)
+        except (TypeError, ValueError, IndexError, KeyError, AttributeError):
+            continue
+    gruplar = {(g["malzeme"].casefold(), round(float(g["kalinlik"]), 2)): g for g in hesap.get("gruplar") or []}
+    for pm in plan.get("materials") or []:
+        try:
+            k = (str(pm["material"]).casefold(), round(float(pm["thickness_mm"]), 2))
+            L, W, adet = float(pm["board_length_mm"]), float(pm["board_width_mm"]), int(pm["boards"])
+        except (TypeError, ValueError, KeyError):
+            continue
+        g = gruplar.get(k)
+        if not g:
+            continue
+        ayni = [m for m in malzemeler if m["ad"].casefold() == k[0] and abs(float(m["kalinlik"]) - k[1]) <= KAL_TOL]
+        m = next((x for x in ayni if abs(float(x["levha_boy"]) - L) < 0.5 and abs(float(x["levha_en"]) - W) < 0.5), None) or (ayni[0] if ayni else None)
+        g.update(plaka=adet, levha=f"{bicim(L):g} × {bicim(W):g}", fire=round(float(pm.get("waste_pct") or 0), 1), sigmayan=sigmayan.get(k, 0),
+                 sinir=False, plan=True)
+        if m:
+            g.update(levha_fiyat=levha_fiyati(m), kesim=float(m.get("kesim_ucreti") or 0))
+    return hesap
 
 
 def fiyat_sonuc(hesap, elle=None):

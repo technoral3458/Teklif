@@ -4,8 +4,10 @@ Müşteri  : /magaza/ebat            (giriş gerekir; müşteri yalnız kendi si
 Yönetici : /titaniumcam/ebat       (onay, düzeltme, iptal, havuza geri alma, Excel) · /titaniumcam/ebat/tanim (malzeme / bant)
 API      : /api/titanium/v1/cutting-orders (+ /{id}/claim, /{id}/status) · /cutting-materials (levha stoğu + bantlar) — kesim izni olan anahtar
 
-Optimizasyon, levha yerleşimi ve makine dosyası burada YAPILMAZ; TitaniumCam'de kalır. Web siparişi toplar, denetler
-(ebat.py — TitaniumCam'in kendi denetimiyle aynı kurallar) ve onaylatır.
+Web siparişi toplar, denetler (ebat.py — TitaniumCam'in kendi denetimiyle aynı kurallar) ve onaylatır. Makine dosyası
+burada üretilmez. Optimizasyon (levha yerleşimi) açıksa TitaniumCam'in kendi motoruyla sunucuda yapılır (ebat_plan.py):
+müşteri "Optimize et" der, plan saklanır, siparişle birlikte `plan` alanında atölyeye gider ve orada aynen kesilir.
+Atölye ayarı POST /cutting-settings ile gelir; tarayıcıdan gelen plan hiçbir yerde kabul edilmez.
 """
 import json
 import os
@@ -17,6 +19,7 @@ from fastapi.templating import Jinja2Templates
 
 import db
 import ebat as EB
+import ebat_plan as EP
 from config import BASE_DIR
 from routers import titanium_api as TA
 
@@ -119,6 +122,117 @@ def _denetle(v, acik):
     return ust, d, EB.ozet(d["satirlar"], bas, son)
 
 
+# ── optimizasyon (kesim planı) ──────────────────────────────────────────
+def opt_ayar():
+    """Yöneticinin optimizasyon ayarı: açık mı (varsayılan kapalı), hangi istasyonun paketi kullanılacak ('' = son gönderen)."""
+    from routers.kabin import _ayar
+    a = _ayar("ebat_opt", {}) or {}
+    return {"acik": a.get("acik") is True, "istasyon": str(a.get("istasyon") or "")}
+
+
+def opt_paket():
+    """Optimizasyon açıksa kullanılacak atölye ayarı (cutting_settings satırı + `paket`), değilse None."""
+    a = opt_ayar()
+    return EP.aktif_ayar(a["istasyon"]) if a["acik"] else None
+
+
+def _opt(sahip, liste, bozuk=False):
+    """Listenin plan durumu. acik: optimizasyon kullanılıyor · plan: sahibin bu liste için güncel saklı planı ·
+    serbest: plan olmadan gönderilebilir (motor yok, son deneme hata verdi ya da liste sınırı aşıyor)."""
+    ayar = opt_paket()
+    if not ayar:
+        return {"acik": False, "plan": None, "serbest": True, "ayar": None, "anahtar": None, "neden": ""}
+    if bozuk or not liste:
+        return {"acik": True, "plan": None, "serbest": False, "ayar": ayar, "anahtar": None, "neden": ""}
+    anahtar = (EP.satir_ozeti(liste), EP.levha_ozeti(liste, malzemeler()), ayar["settings_id"])
+    plan = EP.plan_bul(sahip, *anahtar) if sahip else None
+    neden = "" if plan else (EP.sinir(liste) or ("" if EP.motor_var() else "motor") or ("hata" if sahip and EP.son_is_hata(sahip, ":".join(anahtar)) else ""))
+    return {"acik": True, "plan": plan, "serbest": bool(neden), "ayar": ayar, "anahtar": anahtar, "neden": neden}
+
+
+def _opt_cevap(od, giris=True):
+    """Forma giden plan durumu (plan içeriği ayrı istekle alınır)."""
+    return {"acik": od["acik"], "plan": od["plan"]["id"] if od["plan"] else None, "serbest": od["serbest"], "giris": giris,
+            "not": {"motor": "Optimizasyon şu an yapılamıyor; sipariş plansız gönderilir.", "hata": "Optimizasyon yapılamadı; sipariş plansız gönderilebilir.",
+                    "": ""}.get(od["neden"], od["neden"] + "; sipariş plansız gönderilir.") if od["acik"] and not od["plan"] else ""}
+
+
+def _opt_baslat(sahip, liste, od, oid=0, bitince=None):
+    """Optimizasyon işini başlatır → JSON cevabı. Plan yalnız burada, sunucuda kurulur ve saklanır."""
+    ayar, (lh, bh, _sid) = od["ayar"], od["anahtar"]
+    istek = {"settings": ayar["paket"], "boards": EP.levhalar_json(malzemeler()), "lines": EP.satirlar_json(liste)}
+
+    def kaydet(plan, motor):
+        pid = EP.plan_yaz(sahip, 0, lh, bh, ayar, plan, motor)
+        return bitince(pid) if bitince else pid
+
+    jid, hata = EP.baslat(sahip, ":".join(od["anahtar"]), istek, kaydet)
+    if hata:
+        return JSONResponse({"hata": f"Dakikada en çok {EP.DAKIKA_LIMIT} optimizasyon yapılabilir; biraz bekleyin."}, status_code=429)
+    return {"durum": "calisiyor", "is": jid}
+
+
+def _is_cevap(sahip, jid):
+    j = EP.is_oku(sahip, jid)
+    if not j:
+        return JSONResponse({"hata": "İş bulunamadı"}, status_code=404)
+    if j["durum"] == "bitti":
+        return {"durum": "bitti", "plan": j["plan_id"]}
+    if j["durum"] == "calisiyor":
+        return {"durum": "calisiyor"}
+    return {"durum": j["durum"], "hata": "Optimizasyon yapılamadı"}      # nedeni (motor hatası, zaman aşımı) müşteriye gösterilmez
+
+
+def siparis_plani(o, liste=None):
+    """Siparişe bağlı plan satırı; satırlar plandan sonra değiştiyse None (eski plan hiçbir yere gönderilmez)."""
+    if not o.get("plan_id"):
+        return None
+    p = db.one("SELECT * FROM cutting_plans WHERE id=? AND order_id=?", (o["plan_id"], o["id"]))
+    if not p or p["lines_hash"] != EP.satir_ozeti(satirlar(o["id"]) if liste is None else liste):
+        return None
+    return p
+
+
+def plan_bilgisi(o):
+    """Yönetici onay ekranı: planın kurulduğu ayar, atölyenin son ayarı ve uyarılar."""
+    p = siparis_plani(o)
+    ayar, a = EP.aktif_ayar(opt_ayar()["istasyon"]), opt_ayar()
+    out = {"acik": a["acik"], "var": bool(p), "uyari": [], "atolye": None, "motor_var": EP.motor_var()}
+    if ayar:
+        out["atolye"] = {"istasyon": ayar["station"], "zaman": ayar["received_at"][:16], "kimlik": ayar["settings_id"],
+                         **{k: ayar["paket"].get(k) for k in ("kerf_mm", "trim_mm", "levels")}}
+    if not p:
+        if o.get("plan_id"):
+            out["uyari"].append("Satırlar plandan sonra değişti: eski plan atölyeye gönderilmez.")
+        return out
+    plan = EP.plan_coz(p) or {}
+    try:
+        pa = json.loads(p["settings_json"] or "{}")
+    except ValueError:
+        pa = {}
+    out["plan"] = {"id": p["id"], "zaman": p["created_at"][:16], "kimlik": str(plan.get("settings_id") or p["settings_id"]), "motor": p["engine"],
+                   **{k: pa.get(k) for k in ("kerf_mm", "trim_mm", "levels")}}
+    if ayar and ayar["settings_id"] != p["settings_id"]:
+        out["uyari"].append("Plan eski ayarla kuruldu, atölyede kesilemeyebilir.")
+    mal = malzemeler()
+    for pm in plan.get("materials") or []:
+        m = EP.secilen_levha(mal, pm.get("material"), pm.get("thickness_mm") or 0)
+        try:
+            L, W = float(pm["board_length_mm"]), float(pm["board_width_mm"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if not m:
+            out["uyari"].append(f"Levha listede yok: {pm.get('material')} {pm.get('thickness_mm')}")
+        elif abs(float(m["levha_boy"]) - L) > 0.05 or abs(float(m["levha_en"]) - W) > 0.05:
+            out["uyari"].append(f"Levha ölçüsü değişti: {m['ad']} {EB.bicim(m['kalinlik']):g} — plan {EB.bicim(L):g} × {EB.bicim(W):g}, "
+                                f"liste {EB.bicim(m['levha_boy']):g} × {EB.bicim(m['levha_en']):g}")
+        elif m.get("stok") is not None and int(pm.get("boards") or 0) > int(m["stok"]):
+            out["uyari"].append(f"Stok yetmiyor: {m['ad']} {EB.bicim(m['kalinlik']):g} — plan {int(pm.get('boards') or 0)} levha, stok {int(m['stok'])}")
+    if p["boards_hash"] != EP.levha_ozeti(satirlar(o["id"]), mal) and not any("Levha" in u for u in out["uyari"]):
+        out["uyari"].append("Levha listesi plandan sonra değişti (damar ya da stok): atölyede farklı kesilebilir.")
+    return out
+
+
 def _hesap(liste, acik=False):
     """Plaka hesabı (tahmini levha sayısı ve fiyat). Testere ve kenar payı Yönetici → Levha ve bantlar ayarındandır."""
     from routers.kesim import kesim_ayar
@@ -135,8 +249,8 @@ def _fiyat_ozet(hesap, yonetici):
     """Formun alt çubuğundaki tahmin: malzeme başına plaka; tutar müşteriye yalnız "fiyat göster" açıksa gider."""
     s = EB.fiyat_sonuc(hesap)
     return {"plaka": s["plaka"], "eksik": s["eksik"], "tutar": s["tutar"] if yonetici or fiyat_goster() else None,
-            "gruplar": [{"malzeme": g["malzeme"], "kalinlik": g["kalinlik"], "levha": g["levha"], "plaka": g["plaka"], "sigmayan": g["sigmayan"]}
-                        for g in s["gruplar"]]}
+            "gruplar": [{"malzeme": g["malzeme"], "kalinlik": g["kalinlik"], "levha": g["levha"], "plaka": g["plaka"], "sigmayan": g["sigmayan"],
+                         "plan": bool(g.get("plan"))} for g in s["gruplar"]]}
 
 
 def _cevap(ust, d, oz, yonetici=False, **ek):
@@ -163,7 +277,11 @@ def fiyat_yaz(oid, yeniden=True):
         except ValueError:
             hesap = None
     if hesap is None:
-        hesap = _hesap(satirlar(oid))
+        liste = satirlar(oid)
+        hesap = _hesap(liste)
+        p = siparis_plani(o, liste)
+        if p:                                                 # levha sayısı tahmin değil, kesim planındaki sayıdır
+            hesap = EB.plan_uygula(hesap, EP.plan_coz(p), liste, malzemeler())
     s = EB.fiyat_sonuc(hesap, _elle(o))
     db.execute("UPDATE cutting_orders SET fiyat_json=?, tutar=? WHERE id=?", (json.dumps(hesap, ensure_ascii=False), s["tutar"], oid))
     return s
@@ -269,19 +387,72 @@ async def m_form(request: Request, oid: int = 0):
     return templates.TemplateResponse(request, "ebat_form.html", _ctx(
         request, cust, o=o, duzenlenir=duzenlenir, durum=_musteri_durum(o), taban="magaza_base.html", yonetici=False,
         tutar=o.get("tutar") if fiyat_goster() and o["status"] not in ("taslak", "iptal") else None,
-        veri={"id": o["id"], "project": o["project"], "note": o["note"], "material": o["material"],
+        veri={"plan": (siparis_plani(o) or {}).get("id") if oid and not duzenlenir else None, "id": o["id"], "project": o["project"], "note": o["note"], "material": o["material"],
               "thickness_mm": EB.bicim(o["thickness_mm"]) if o["thickness_mm"] else None, "lines": _ham(o),
               "tanim": _tanim_json(True), "duzenlenir": duzenlenir, "bas": bas, "son": son, "satir_en_cok": EB.SATIR_EN_COK,
               "yol": {"denetle": "/magaza/ebat/denetle", "kaydet": "/magaza/ebat/kaydet", "gonder": "/magaza/ebat/gonder",
-                      "excel": "/magaza/ebat/excel", "indir": "/magaza/ebat/indir", "liste": "/magaza/ebat"}}))
+                      "excel": "/magaza/ebat/excel", "indir": "/magaza/ebat/indir", "liste": "/magaza/ebat",
+                      "optimize": "/magaza/ebat/optimize", "is": "/magaza/ebat/optimize", "plan": "/magaza/ebat/plan"}}))
 
 
 @router.post("/magaza/ebat/denetle")
 async def m_denetle(request: Request):
-    v = await _govde(request)                                 # misafir de denetletebilir (kayıt ve gönderim giriş ister)
+    v = await _govde(request)                                 # misafir de denetletebilir (kayıt, optimizasyon ve gönderim giriş ister)
     if v is None:
         return JSONResponse({"hata": "Geçersiz istek"}, status_code=400)
-    return _cevap(*_denetle(v, True))
+    cust = _musteri(request)
+    ust, d, oz = _denetle(v, True)
+    od = _opt(_sahip(cust), d["satirlar"], d["bozuk"])
+    if od["plan"]:                                            # güncel plan varsa levha sayısı ve tutar plandan gelir
+        d["hesap"] = EB.plan_uygula(d["hesap"], EP.plan_coz(od["plan"]), d["satirlar"], malzemeler(True))
+    return _cevap(ust, d, oz, opt=_opt_cevap(od, bool(cust)))
+
+
+def _sahip(cust):
+    return "m:" + cust["username"] if cust else ""
+
+
+@router.post("/magaza/ebat/optimize")
+async def m_optimize(request: Request):
+    """Listeyi optimize eder: saklı güncel plan varsa onu döner, yoksa motoru ayrı süreçte başlatır (durum ayrıca sorulur)."""
+    cust = _musteri(request)
+    if not cust:
+        return JSONResponse({"hata": "Giriş yapın"}, status_code=401)
+    v = await _govde(request)
+    if v is None:
+        return JSONResponse({"hata": "Geçersiz istek"}, status_code=400)
+    ust, d, oz = _denetle(v, True)
+    if d["bozuk"]:
+        return JSONResponse(_cevap(ust, d, oz, hata="Hatalı satırlar düzeltilmeden optimize edilemez"), status_code=400)
+    od = _opt(_sahip(cust), d["satirlar"])
+    if not od["acik"]:
+        return JSONResponse({"hata": "Optimizasyon kapalı"}, status_code=409)
+    if od["plan"]:
+        return {"durum": "bitti", "plan": od["plan"]["id"]}
+    if EP.sinir(d["satirlar"]):
+        return JSONResponse({"hata": EP.sinir(d["satirlar"]) + "; sipariş plansız gönderilebilir."}, status_code=400)
+    return _opt_baslat(_sahip(cust), d["satirlar"], od)
+
+
+@router.get("/magaza/ebat/optimize/{jid:int}")
+async def m_optimize_durum(request: Request, jid: int):
+    cust = _musteri(request)
+    if not cust:
+        return JSONResponse({"hata": "Giriş yapın"}, status_code=401)
+    return _is_cevap(_sahip(cust), jid)
+
+
+@router.get("/magaza/ebat/plan/{pid:int}")
+async def m_plan(request: Request, pid: int):
+    """Planın görünümü: müşteri yalnız kendi listesinin ya da kendi siparişinin planını görür."""
+    cust = _musteri(request)
+    if not cust:
+        return JSONResponse({"hata": "Giriş yapın"}, status_code=401)
+    p = db.one("SELECT * FROM cutting_plans WHERE id=?", (pid,))
+    if p and p["sahip"] != _sahip(cust) and not (p["order_id"] and _benim(cust, p["order_id"])):
+        p = None
+    g = EP.gorunum(p) if p else None
+    return g or JSONResponse({"hata": "Plan bulunamadı"}, status_code=404)
 
 
 @router.post("/magaza/ebat/excel")
@@ -377,11 +548,20 @@ async def m_gonder(request: Request):
     ust, d, oz = _denetle(v, True)
     if d["bozuk"]:
         return JSONResponse(_cevap(ust, d, oz, hata_metni="Hatalı satırlar düzeltilmeden sipariş gönderilemez"), status_code=400)
+    od = _opt(_sahip(cust), d["satirlar"])                    # plan tarayıcıdan gelmez: sunucunun sakladığı güncel plan bağlanır
+    if od["acik"] and not od["plan"] and not od["serbest"]:
+        return JSONResponse(_cevap(ust, d, oz, opt=_opt_cevap(od), plan_gerek=True,
+                                   hata_metni="Sipariş güncel kesim planıyla gönderilir: önce Optimize et'e basın"), status_code=400)
+    if od["plan"] and EP.plan_hatalari(EP.plan_coz(od["plan"]) or {}):
+        return JSONResponse(_cevap(ust, d, oz, opt=_opt_cevap(od), hata_metni="Dizilemeyen satır düzeltilmeden sipariş gönderilemez: "
+                                   + " · ".join(EP.plan_hatalari(EP.plan_coz(od["plan"]))[:5])), status_code=400)
     oid, hata = _taslak_kaydet(cust, v)
     if hata:
         return JSONResponse({"hata_metni": hata}, status_code=400)
     _satir_yaz(oid, d["satirlar"])
     db.execute("UPDATE cutting_orders SET status='bekliyor', taslak_json='', updated_at=datetime('now','localtime') WHERE id=?", (oid,))
+    if od["plan"]:
+        EP.plan_bagla(oid, od["plan"])
     fiyat_yaz(oid)
     return {"ok": True, "id": oid, "url": "/magaza/ebat"}
 
@@ -479,6 +659,8 @@ async def y_tanim(request: Request, mesaj: str = "", hata: str = ""):
     bas, son = paylar()
     return templates.TemplateResponse(request, "ebat_y_tanim.html", {
         "request": request, "malzemeler": malzemeler(), "bantlar": bantlar(), "bas": bas, "son": son, "yayin": yayin(),
+        "opt": {**opt_ayar(), "ayarlar": EP.ayarlar(), "aktif": (EP.aktif_ayar(opt_ayar()["istasyon"]) or {}).get("station"),
+                "motor_var": EP.motor_var(), "motor": EP.motor_surumu()},
         "mesaj": mesaj[:200], "hata": hata[:300]})
 
 
@@ -670,13 +852,15 @@ async def y_siparis(request: Request, oid: int, mesaj: str = "", hata: str = "")
     return templates.TemplateResponse(request, "ebat_form.html", {
         "request": request, "o": o, "duzenlenir": o["status"] != "iptal", "durum": _durum_yazi(o), "taban": "base.html", "yonetici": True,
         "bozuk": d["bozuk"], "gruplar": gruplar, "mesaj": mesaj[:200], "hata": hata[:200], "fiyat": fiyat_yaz(oid, yeniden=False),
+        "pb": plan_bilgisi(o),
         "gunluk": db.query("SELECT * FROM cutting_order_log WHERE order_id=? ORDER BY id DESC LIMIT 30", (oid,)),
-        "veri": {"id": o["id"], "project": o["project"], "note": o["note"], "material": o["material"],
+        "veri": {"plan": (siparis_plani(o) or {}).get("id"), "id": o["id"], "project": o["project"], "note": o["note"], "material": o["material"],
                  "thickness_mm": EB.bicim(o["thickness_mm"]) if o["thickness_mm"] else None, "lines": _ham(o),
                  "tanim": _tanim_json(False), "duzenlenir": o["status"] != "iptal", "bas": bas, "son": son, "satir_en_cok": EB.SATIR_EN_COK,
                  "alinmis": bool(o["claimed_by"]), "onayli": o["status"] == "onayli",
                  "yol": {"denetle": "/titaniumcam/ebat/denetle", "kaydet": f"/titaniumcam/ebat/{oid}/kaydet", "gonder": "",
-                         "excel": "/magaza/ebat/excel", "indir": "/magaza/ebat/indir", "liste": f"/titaniumcam/ebat/{oid}"}}})
+                         "excel": "/magaza/ebat/excel", "indir": "/magaza/ebat/indir", "liste": f"/titaniumcam/ebat/{oid}",
+                         "optimize": f"/titaniumcam/ebat/{oid}/optimize", "is": "/titaniumcam/ebat/optimize", "plan": "/titaniumcam/ebat/plan"}}})
 
 
 @router.post("/titaniumcam/ebat/denetle")
@@ -684,7 +868,73 @@ async def y_denetle(request: Request):
     v = await _govde(request)
     if v is None:
         return JSONResponse({"hata": "Geçersiz istek"}, status_code=400)
-    return _cevap(*_denetle(v, False), yonetici=True)
+    ust, d, oz = _denetle(v, False)
+    o = db.one("SELECT * FROM cutting_orders WHERE id=?", (int(v.get("id") or 0),)) if str(v.get("id") or "").isdigit() else None
+    p = siparis_plani(o, d["satirlar"]) if o and not d["bozuk"] else None        # formdaki (kaydedilmemiş) liste plana uyuyor mu
+    if p:
+        d["hesap"] = EB.plan_uygula(d["hesap"], EP.plan_coz(p), d["satirlar"], malzemeler())
+    return _cevap(ust, d, oz, yonetici=True, opt={"acik": opt_ayar()["acik"], "plan": p["id"] if p else None, "serbest": True, "giris": True, "not": ""})
+
+
+@router.get("/titaniumcam/ebat/plan/{pid:int}")
+async def y_plan(pid: int):
+    p = db.one("SELECT * FROM cutting_plans WHERE id=?", (pid,))
+    g = EP.gorunum(p, yonetici=True) if p else None
+    return g or JSONResponse({"hata": "Plan bulunamadı"}, status_code=404)
+
+
+@router.post("/titaniumcam/ebat/optimizasyon")
+async def y_optimizasyon(request: Request):
+    """Optimizasyonu açar / kapatır ve kullanılacak kesim istasyonunu seçer ('' = son ayar gönderen istasyon)."""
+    from routers.kabin import _ayar_yaz
+    f = await request.form()
+    istasyon = str(f.get("istasyon") or "").strip()[:40]
+    if istasyon and not any(r["station"] == istasyon for r in EP.ayarlar()):
+        istasyon = ""
+    _ayar_yaz("ebat_opt", {"acik": f.get("acik") == "1", "istasyon": istasyon})
+    return RedirectResponse("/titaniumcam/ebat/tanim?mesaj=" + quote("Optimizasyon ayarı kaydedildi") + "#optimizasyon", status_code=303)
+
+
+@router.post("/titaniumcam/ebat/{oid:int}/optimize")
+async def y_optimize(request: Request, oid: int):
+    """Yönetici siparişi (kayıtlı satırlarıyla) müşteri adına yeniden optimize eder; biten plan siparişe bağlanır.
+    Onaylı ama alınmamış siparişte onay kalkar (y_kaydet'teki gibi: havuz penceresindeki eski kopya kesilmesin)."""
+    o = db.one("SELECT * FROM cutting_orders WHERE id=? AND status IN ('bekliyor','onayli')", (oid,))
+    if not o:
+        return JSONResponse({"hata": "Bu sipariş optimize edilemez"}, status_code=400)
+    if o["claimed_by"]:
+        return JSONResponse({"hata": "Atölyeye alınmış sipariş yeniden optimize edilmez; önce havuza geri alın"}, status_code=400)
+    d, _oz = siparis_denetimi(o)
+    if d["bozuk"]:
+        return JSONResponse({"hata": "Bozuk satır varken optimize edilemez"}, status_code=400)
+    liste, sahip = satirlar(oid), f"y:{oid}"
+    od = _opt("", liste)
+    if not od["ayar"]:
+        return JSONResponse({"hata": "Optimizasyon kapalı ya da atölye ayarı gelmemiş"}, status_code=409)
+    if EP.sinir(liste):
+        return JSONResponse({"hata": EP.sinir(liste)}, status_code=400)
+
+    def bagla(pid):
+        simdi = db.one("SELECT * FROM cutting_orders WHERE id=?", (oid,))
+        p = db.one("SELECT * FROM cutting_plans WHERE id=?", (pid,))
+        if not simdi or simdi["status"] not in ("bekliyor", "onayli") or simdi["claimed_by"] or p["lines_hash"] != EP.satir_ozeti(satirlar(oid)):
+            db.execute("DELETE FROM cutting_plans WHERE id=?", (pid,))
+            return "sipariş bu arada değişti"
+        EP.plan_bagla(oid, p)
+        onay_kalkti = simdi["status"] == "onayli"
+        if onay_kalkti:
+            db.execute("UPDATE cutting_orders SET status='bekliyor', approved_at='' WHERE id=? AND status='onayli' AND claimed_by=''", (oid,))
+        fiyat_yaz(oid)
+        _log(oid, "", "plan", "yönetici yeniden optimize etti" + (" · onay kalktı" if onay_kalkti else ""))
+        return pid
+
+    return _opt_baslat(sahip, liste, od, oid, bagla)
+
+
+@router.get("/titaniumcam/ebat/optimize/{jid:int}")
+async def y_optimize_durum(jid: int):
+    j = db.one("SELECT sahip FROM cutting_jobs WHERE id=?", (jid,))
+    return _is_cevap(j["sahip"], jid) if j and j["sahip"].startswith("y:") else JSONResponse({"hata": "İş bulunamadı"}, status_code=404)
 
 
 @router.post("/titaniumcam/ebat/{oid:int}/kaydet")
@@ -700,7 +950,11 @@ async def y_kaydet(request: Request, oid: int):
     ust, d, oz = _denetle(v, False)
     if d["bozuk"]:
         return JSONResponse(_cevap(ust, d, oz, yonetici=True, hata_metni="Hatalı satırlar düzeltilmeden kaydedilemez"), status_code=400)
+    plan_kalkti = bool(o["plan_id"]) and not siparis_plani(o, d["satirlar"])       # satırlar değişti: plan eskidi, gönderilmez
     _satir_yaz(oid, d["satirlar"])
+    if plan_kalkti:
+        db.execute("DELETE FROM cutting_plans WHERE order_id=?", (oid,))
+        db.execute("UPDATE cutting_orders SET plan_id=0 WHERE id=?", (oid,))
     onay_kalkti = o["status"] == "onayli" and not o["claimed_by"]
     elle_vardi = bool(_elle(o))
     db.execute("UPDATE cutting_orders SET project=?, note=?, material=?, thickness_mm=?, elle_json='', updated_at=datetime('now','localtime')"
@@ -710,7 +964,8 @@ async def y_kaydet(request: Request, oid: int):
     _log(oid, "", "duzenle", "onay kalktı" if onay_kalkti else ("alınmış sipariş değişti" if o["claimed_by"] else ""), request)
     return {"ok": True, "id": oid, "url": f"/titaniumcam/ebat/{oid}?mesaj=" + quote(
         ("Kaydedildi. Onay kalktı: yeniden onaylayın." if onay_kalkti else "Kaydedildi")
-        + (" Elle fiyat düzeltmesi sıfırlandı." if elle_vardi else ""))}
+        + (" Elle fiyat düzeltmesi sıfırlandı." if elle_vardi else "")
+        + (" Kesim planı kalktı: yeniden optimize edin." if plan_kalkti else ""))}
 
 
 @router.post("/titaniumcam/ebat/{oid:int}/fiyat")
@@ -814,10 +1069,16 @@ def _eid(id_):
 
 
 def siparis_json(o):
-    return {"id": f"E-{o['id']}", "order_no": o["order_no"], "customer": o["customer"] or "", "project": o["project"] or "",
-            "approved_at": TA._zaman(o["approved_at"]), "note": o["note"] or "",
-            "material": o["material"], "thickness_mm": EB.bicim(o["thickness_mm"]),
-            "lines": [EB.api_satir(i, s, o["material"], o["thickness_mm"]) for i, s in enumerate(satirlar(o["id"]), 1)]}
+    liste = satirlar(o["id"])
+    j = {"id": f"E-{o['id']}", "order_no": o["order_no"], "customer": o["customer"] or "", "project": o["project"] or "",
+         "approved_at": TA._zaman(o["approved_at"]), "note": o["note"] or "",
+         "material": o["material"], "thickness_mm": EB.bicim(o["thickness_mm"]),
+         "lines": [EB.api_satir(i, s, o["material"], o["thickness_mm"]) for i, s in enumerate(liste, 1)]}
+    p = siparis_plani(o, liste)
+    plan = EP.plan_coz(p) if p else None
+    if plan is not None:                                      # motorun çıktısı olduğu gibi; planı olmayan siparişte alan hiç yok
+        j["plan"] = plan
+    return j
 
 
 def _json(veri, kod=200):
@@ -905,6 +1166,36 @@ async def api_status(request: Request, id_: str):
     else:
         db.execute("UPDATE cutting_orders SET production_status=? WHERE id=?", (yeni, oid))
     _log(oid, istasyon, yeni, note, request, k["id"])
+    return _json({"ok": True})
+
+
+@router.post(TA.ONEK + "/cutting-settings")
+async def api_ayar(request: Request):
+    """Atölyenin kesim ayarı (testere, kırpma, kademe, paket…). İstasyon başına son gelen paket saklanır; optimizasyon
+    bu paketle yapılır ve paket motora değiştirilmeden verilir. Web bu ayarları değiştiremez."""
+    d = TA._dogrula(request, izin="kesim")
+    if isinstance(d, JSONResponse):
+        return d
+    _k, baslik = d
+    try:
+        buyuk = int(request.headers.get("content-length") or 0) > EP.AYAR_GOVDE_EN_COK
+    except ValueError:
+        buyuk = True
+    ham = b"" if buyuk else await request.body()
+    if buyuk or len(ham) > EP.AYAR_GOVDE_EN_COK:
+        return _json({"ok": False, "error": "gövde en çok 8 KB olabilir"}, 413)
+    try:
+        metin = ham.decode("utf-8")
+        g = json.loads(metin)
+    except ValueError:
+        return _json({"ok": False, "error": "geçersiz JSON"}, 400)
+    hata = EP.ayar_denetle(g)
+    if hata:
+        return _json({"ok": False, "error": hata}, 400)
+    istasyon = (baslik or str(g.get("station") or "")).strip()[:40]
+    if not istasyon:
+        return _json({"ok": False, "error": "station required"}, 400)
+    EP.ayar_kaydet(istasyon, metin, g)
     return _json({"ok": True})
 
 

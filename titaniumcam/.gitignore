@@ -10,3 +10,8 @@ venv/
 kabin_motor/
 cabinet_v2/
 *.tkabin
+# Ebatlama motoru da gizli: sunucuda /opt/ebatlama_motor
+ebatlama_motor/
+ebatlama_servis.py
+ebatlama_opt.py
+ebatlama_ptx.py

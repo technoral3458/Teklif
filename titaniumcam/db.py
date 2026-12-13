@@ -222,6 +222,38 @@ CREATE TABLE IF NOT EXISTS cutting_order_log (
     key_id INTEGER DEFAULT 0,
     created_at TEXT DEFAULT (datetime('now','localtime'))
 );
+-- Online ebatlama optimizasyonu (ebat_plan.py): atölye ayarı, kesim planı ve çalışan optimizasyon işleri
+CREATE TABLE IF NOT EXISTS cutting_settings (
+    station TEXT PRIMARY KEY,          -- istasyon başına son gelen ayar paketi
+    settings_json TEXT NOT NULL,       -- gelen paket, olduğu gibi (motora değiştirilmeden verilir)
+    settings_id TEXT DEFAULT '',
+    engine TEXT DEFAULT '',
+    received_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE TABLE IF NOT EXISTS cutting_plans (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sahip TEXT DEFAULT '',             -- 'm:<müşteri>' (taslak planı) ya da 'y:<sipariş no>' (yöneticinin yenilediği plan)
+    order_id INTEGER DEFAULT 0,        -- bağlandığı sipariş (0 = henüz gönderilmemiş listenin planı)
+    lines_hash TEXT DEFAULT '',
+    boards_hash TEXT DEFAULT '',
+    settings_id TEXT DEFAULT '',
+    engine TEXT DEFAULT '',
+    plan_json TEXT NOT NULL,           -- motorun çıktısı, olduğu gibi
+    settings_json TEXT DEFAULT '',     -- planın kurulduğu ayar paketi
+    created_at TEXT DEFAULT (datetime('now','localtime'))
+);
+CREATE INDEX IF NOT EXISTS ix_cutting_plans ON cutting_plans (sahip, lines_hash);
+CREATE TABLE IF NOT EXISTS cutting_jobs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    sahip TEXT NOT NULL,
+    anahtar TEXT DEFAULT '',           -- liste + levha + ayar özeti
+    durum TEXT DEFAULT 'calisiyor',    -- calisiyor | bitti | hata | iptal
+    pid INTEGER DEFAULT 0,             -- motor sürecinin numarası (iptal için)
+    plan_id INTEGER DEFAULT 0,
+    hata TEXT DEFAULT '',
+    basladi REAL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS ix_cutting_jobs ON cutting_jobs (sahip, basladi);
 -- Renk kartelası: levha renkleri / desenleri (routers/kartela.py). aktif=1 olanlar müşteriye açıktır
 CREATE TABLE IF NOT EXISTS kartela (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -324,6 +356,7 @@ MIGRATIONS = [
     ("cutting_orders", "fiyat_json", "TEXT DEFAULT ''"),     # plaka hesabı (son satır değişikliğindeki fiyatlarla)
     ("cutting_orders", "elle_json", "TEXT DEFAULT ''"),      # yöneticinin elle düzeltmesi: {"plaka": {anahtar: adet}, "tutar": x}
     ("cutting_orders", "tutar", "REAL"),                     # son tutar (NULL = hesaplanamadı / fiyat eksik)
+    ("cutting_orders", "plan_id", "INTEGER DEFAULT 0"),      # siparişe bağlı kesim planı (cutting_plans.id; 0 = plansız)
     ("cutting_edge_bands", "yukseklik", "REAL DEFAULT 0"),
     ("cutting_edge_bands", "tutkal", "REAL"),                # metre başına tutkal tutarı (NULL = yayınlanmaz)
     ("ekstra_parca", "proje", "TEXT DEFAULT ''"),            # ölçüye kesim projesinin adı ('' = tek parça)        # parça başına menteşe (kapak olarak kullanılacak parça)
