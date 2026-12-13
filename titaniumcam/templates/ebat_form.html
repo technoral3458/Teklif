@@ -222,6 +222,7 @@
   <div class="h-28" aria-hidden="true"></div>
   {# ── özet ── #}
   <div class="fixed bottom-0 inset-x-0 {% if yonetici %}lg:left-60{% endif %} bg-white/95 backdrop-blur border-t border-slate-200 z-30 print:hidden">
+    <div id="bildirim" class="hidden bg-emerald-700 text-white text-sm font-semibold px-4 py-2.5 text-center" role="status" aria-live="polite"></div>
     <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
       <div><span id="oSatir" class="font-bold text-base text-slate-900">0</span> satır · <span id="oParca" class="font-bold text-base text-slate-900">0</span> parça · <span id="oM2" class="font-bold text-base text-slate-900">0</span> m²</div>
       <div id="oBant" class="text-xs text-slate-600"></div>
@@ -490,6 +491,11 @@
       document.body.appendChild(a); a.click(); setTimeout(() => { a.remove(); URL.revokeObjectURL(u); }, 2000);
     });
 
+    let bildirimSayac = 0;
+    function bildir(m) {                                      // alt çubuğun üstünde birkaç saniyelik bildirim
+      const b = $('#bildirim'); b.textContent = m; b.classList.remove('hidden');
+      clearTimeout(bildirimSayac); bildirimSayac = setTimeout(() => b.classList.add('hidden'), 4500);
+    }
     async function yolla(yol, dugme) {
       dugme.disabled = true;
       try {
@@ -523,10 +529,12 @@
     $('#kaydet').addEventListener('click', async e => {
       {% if yonetici %}if (V.alinmis && !confirm('Atölyeye alınmış sipariş. Değişiklik TitaniumCam\'e kendiliğinden gitmez. Yine de kaydedilsin mi?')) return;
       if (V.onayli && !V.alinmis && !confirm('Onaylı sipariş değişirse onay kalkar; yeniden onaylamanız gerekir. Devam edilsin mi?')) return;{% endif %}
-      const o = await yolla(V.yol.kaydet, e.currentTarget); if (!o) return;
+      const dugme = e.currentTarget;                          // await'ten sonra e.currentTarget boşalır
+      const o = await yolla(V.yol.kaydet, dugme); if (!o) return;
       if (o.url) return location.href = o.url;
       if (!id) { id = o.id; history.replaceState(null, '', '/magaza/ebat/' + id); }
-      e.currentTarget.textContent = '✓ Kaydedildi'; setTimeout(() => { if ($('#kaydet')) $('#kaydet').textContent = 'Taslağı kaydet'; }, 1500);
+      dugme.textContent = '✓ Kaydedildi'; setTimeout(() => { dugme.textContent = 'Taslağı kaydet'; }, 2500);
+      bildir('✓ Taslak kaydedildi. "Kesim siparişlerim" sayfasında durur; dilediğiniz zaman devam edebilirsiniz.');
     });
     if ($('#gonder')) $('#gonder').addEventListener('click', async e => {
       if (optCalisiyor) return alert('Optimizasyon sürüyor; bitmesini bekleyin.');
