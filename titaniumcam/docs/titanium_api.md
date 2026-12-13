@@ -161,6 +161,7 @@ Anahtar: Yönetici → TitaniumCam API. Anahtarda **kesim** izni olmalı; her at
 | `GET /cutting-orders?status=approved&unclaimed=1&station=CNC-1` | Onaylı ve alınmamış siparişler, onay zamanına göre eskiden yeniye (en çok 200) |
 | `POST /cutting-orders/{id}/claim` | `{"station","app","version"}` → 200 alındı / 409 başka istasyon / 404 yok, iptal, onaysız / 400 `station required` |
 | `POST /cutting-orders/{id}/status` | `{"station","status","note"}` — `nested`, `in_production`, `done`, `released` (havuza geri), `rejected` (not zorunlu) |
+| `GET /cutting-materials?station=CNC-1` | Levha (stok adediyle) ve bant listesi; yalnız okuma, sayfalama yok (aşağıda) |
 
 Sipariş kimliği `E-<numara>` biçimindedir ve değişmez. Satırda `material` / `thickness_mm` yalnız siparişinkinden farklıysa,
 `grain_locked` yalnız müşteri seçtiyse yer alır. Onaylı ama alınmamış sipariş yönetici tarafından değiştirilirse onay kalkar
@@ -176,6 +177,43 @@ curl -s -X POST -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H 
      -d '{"station": "CNC-1", "app": "TitaniumCam", "version": "2.0"}' "$S/cutting-orders/E-1/claim"
 curl -s -X POST -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Content-Type: application/json; charset=utf-8" \
      -d '{"station": "CNC-1", "status": "released", "note": ""}' "$S/cutting-orders/E-1/status"
+```
+
+## Levha ve bant stoğu — `GET /cutting-materials`
+
+TitaniumCam, Ebatlama → *Levhalar ve bantlar* penceresini bu listeden doldurur (Ebatlama sayfası açıkken 5 dakikada bir, ya da
+*Online'dan güncelle* ile). Kaynak web'dir: buradaki ölçü ve stok atölyedekinin üstüne yazılır. Anahtarda **kesim** izni yeter.
+
+Liste Yönetici → Kesim siparişleri → **Malzemeler ve bantlar** sayfasında tutulur; müşterinin sipariş formundaki malzeme ve bant
+seçimi de aynı listeden gelir (`material` metni iki yerde birebir aynıdır).
+
+- **Yayın varsayılan olarak kapalıdır.** Sayfanın altındaki *TitaniumCam'e yayın* bölümünden levha ve bant için ayrı ayrı açılır.
+  Kapalı türün anahtarı (`sheets` / `edge_bands`) cevapta hiç yer almaz: atölyedeki o liste değişmez. Açık ama boş tür `[]` gider.
+- **Stok elle girilir** (sayfadaki *Stok (adet)* sütunu; boş = sınırsız → `"stock": null`). Site stoğu kendisi düşmez; TitaniumCam de
+  kesilen levhayı bildirmez. Sayım yaptıkça adet sayfadan güncellenir.
+- **Kimlik kalıcıdır:** `S-<n>` / `B-<n>` satırın veritabanı numarasıdır. Satır yerinde güncellenir, silinen numara yeniden verilmez;
+  silinip aynı içerikle yeniden yazılan satır eski kimliğini alır.
+- "Müşteriye açık: hayır" satır da yayınlanır (`active` alanı gönderilmez); atölyeden kalkması için satır silinir.
+- `price_m2` yalnız fiyat girildiyse, `price_m` yalnız sıfırdan büyükse, `glue_m` yalnız girildiyse gönderilir (gönderilmeyen alan
+  atölyede olduğu gibi kalır). Bantta `description`, `thickness_mm`, `height_mm`, `color` her zaman gönderilir.
+- Hız sınırı: istasyon başına dakikada 10 istek (aşılırsa 429 JSON). Tek depo vardır; bütün istasyonlar aynı listeyi alır.
+- Aynı liste yönetici sayfasından CSV olarak da iner (*CSV indir*; TitaniumCam → Levhalar ve bantlar → İçe al biçimi).
+
+```bash
+curl -s -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Accept: application/json" "$S/cutting-materials?station=CNC-1"
+```
+
+Örnek cevap (veriler uydurmadır):
+
+```json
+{"updated_at": "2026-12-13T10:00:00+03:00",
+ "sheets": [
+  {"id": "S-1", "material": "Beyaz", "thickness_mm": 18, "length_mm": 2800, "width_mm": 2070, "stock": 25, "grain": false, "price_m2": 245.5},
+  {"id": "S-2", "material": "Antrasit", "thickness_mm": 18, "length_mm": 3660, "width_mm": 1830, "stock": 12, "grain": true, "price_m2": 310},
+  {"id": "S-3", "material": "Ceviz Kaplama", "thickness_mm": 8, "length_mm": 2800, "width_mm": 2070, "stock": null, "grain": false}],
+ "edge_bands": [
+  {"id": "B-1", "code": "0.8", "description": "Beyaz 0.8", "thickness_mm": 0.8, "height_mm": 22, "color": "Beyaz", "price_m": 2.1, "glue_m": 0.2},
+  {"id": "B-2", "code": "1", "description": "Beyaz 1", "thickness_mm": 1, "height_mm": 22, "color": "Beyaz", "price_m": 2.6}]}
 ```
 
 ## Güvenlik duvarı

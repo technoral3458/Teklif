@@ -4,24 +4,35 @@
 {% block content %}
 <a href="/titaniumcam/ebat" class="text-emerald-700 text-sm font-medium hover:underline">← Kesim siparişleri</a>
 <h1 class="mt-1">Ebatlama: malzemeler ve bantlar</h1>
-<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-3 my-4 text-sm max-w-4xl">
-  <b>Bu liste atölyedeki TitaniumCam → Ebatlama → Levhalar / Bantlar ile aynı yazılmalı.</b> Eşitleme yoktur: ad, kalınlık ve bant kodu orada nasıl yazılıysa burada da öyle olmalı.
-  Farklı yazılan malzemenin siparişi TitaniumCam'de "Levhalar'da yok" diye alınamaz. Türkçe İ / ı harflerinde büyük-küçük harf de aynı olmalı.</div>
+{% if yayin.levha or yayin.bant %}
+<div class="bg-sky-50 border border-sky-200 text-sky-900 rounded-lg px-4 py-3 my-4 text-sm max-w-5xl">
+  <b>{{ 'Levhalar ve bantlar' if yayin.levha and yayin.bant else ('Levhalar' if yayin.levha else 'Bantlar') }} atölyedeki TitaniumCam'e yayınlanıyor.</b> TitaniumCam, Ebatlama sayfası açıkken listeyi 5 dakikada bir çeker ve <i>Levhalar ve bantlar</i> penceresini doldurur:
+  buradaki ölçü ve stok atölyedekinin üstüne yazılır, buradan silinen satır atölyeden de silinir. Atölyede elle eklenmiş, burada olmayan satırlara dokunulmaz.
+  <b>Stok kendiliğinden düşmez:</b> sayım yaptıkça adedi buradan güncelleyin. "Müşteriye açık: hayır" satır da atölyeye gider; yalnız müşterinin sipariş formunda görünmez.</div>
+{% else %}
+<div class="bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-4 py-3 my-4 text-sm max-w-5xl">
+  <b>Yayın kapalı: bu liste TitaniumCam'e gönderilmiyor.</b> Ad, kalınlık ve bant kodu atölyedeki TitaniumCam → Ebatlama → Levhalar ve bantlar ile aynı yazılmalı; farklı yazılan malzemenin siparişi "Levhalar'da yok" diye alınamaz.
+  Listeyi ve stokları doldurduktan sonra sayfanın altındaki <b>TitaniumCam'e yayın</b> bölümünden açın: açıldığında buradaki ölçü ve stok atölyedekinin üstüne yazılır.</div>
+{% endif %}
 {% if mesaj %}<div class="bg-emerald-50 border border-emerald-200 text-emerald-800 rounded-lg px-4 py-2.5 mb-4 text-sm font-medium">✓ {{ mesaj }}</div>{% endif %}
 {% if hata %}<div class="bg-red-50 border border-red-200 text-red-800 rounded-lg px-4 py-2.5 mb-4 text-sm font-medium">⚠ {{ hata }} — değişiklikler kaydedilmedi.</div>{% endif %}
 
 <form method="post" action="/titaniumcam/ebat/tanim" class="space-y-5 text-sm">
   <section class="bg-white rounded-xl border border-slate-200">
-    <div class="px-5 py-4 border-b border-slate-200"><h2 class="font-semibold text-base">Levhalar</h2>
-      <p class="text-xs text-slate-500 mt-0.5">Aynı malzemenin her kalınlığı ayrı satırdır (Beyaz 8, Beyaz 18). Adda ( ) { } % ; ve baştaki = + @ kullanılamaz. Suyuna: desenli levha, parça döndürülmez.</p></div>
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start gap-3"><div class="flex-1 min-w-[16rem]"><h2 class="font-semibold text-base">Levhalar</h2>
+      <p class="text-xs text-slate-500 mt-0.5">Her kalınlık ve her levha ölçüsü ayrı satırdır (Beyaz 8, Beyaz 18; Beyaz 18 2800×2070 ve 3660×1830). Adda ( ) { } % ; ve baştaki = + @ kullanılamaz.
+        Suyuna: desenli levha, parça döndürülmez. <b>Stok:</b> depodaki tam levha adedi; boş = sınırsız. Fiyat boşsa atölyedeki fiyat kalır.</p></div>
+      <a href="/titaniumcam/ebat/tanim/levhalar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al">CSV indir</a></div>
     <div class="px-5 py-4 overflow-x-auto">
-      <table class="w-full min-w-[640px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5">Malzeme adı</th><th class="text-left pb-1.5 w-24">Kalınlık</th><th class="text-left pb-1.5 w-28">Levha boy</th><th class="text-left pb-1.5 w-28">Levha en</th><th class="text-left pb-1.5 w-24">Suyuna</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
+      <table class="w-full min-w-[860px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5">Malzeme adı</th><th class="text-left pb-1.5 w-20">Kalınlık</th><th class="text-left pb-1.5 w-24">Levha boy</th><th class="text-left pb-1.5 w-24">Levha en</th><th class="text-left pb-1.5 w-24">Stok (adet)</th><th class="text-left pb-1.5 w-24">m² fiyatı</th><th class="text-left pb-1.5 w-24">Suyuna</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
         <tbody id="mal">
         {% for m in malzemeler + [None, None, None] %}
-        <tr><td class="pr-2 pb-2"><input name="m_ad" value="{{ m.ad if m else '' }}" maxlength="80" class="w-full px-3 py-2" placeholder="ör. Beyaz"></td>
+        <tr><td class="pr-2 pb-2"><input type="hidden" name="m_id" value="{{ m.id if m else '' }}"><input name="m_ad" value="{{ m.ad if m else '' }}" maxlength="80" class="w-full px-3 py-2" placeholder="ör. Beyaz"></td>
           <td class="pr-2 pb-2"><input name="m_kal" value="{{ '%g'|format(m.kalinlik) if m else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" placeholder="18"></td>
           <td class="pr-2 pb-2"><input name="m_boy" value="{{ '%g'|format(m.levha_boy) if m else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" placeholder="2800"></td>
           <td class="pr-2 pb-2"><input name="m_en" value="{{ '%g'|format(m.levha_en) if m else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" placeholder="2070"></td>
+          <td class="pr-2 pb-2"><input name="m_stok" value="{{ m.stok if m and m.stok is not none else '' }}" inputmode="numeric" class="w-full px-3 py-2 text-right{% if m and m.stok == 0 %} text-red-600 font-semibold{% endif %}" placeholder="sınırsız"></td>
+          <td class="pr-2 pb-2"><input name="m_fiyat" value="{{ '%g'|format(m.fiyat_m2) if m and m.fiyat_m2 is not none else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right"></td>
           <td class="pr-2 pb-2">{{ sec('m_suyuna', m.suyuna if m else 0) }}</td><td class="pb-2">{{ sec('m_acik', m.acik if m else 1) }}</td></tr>
         {% endfor %}
         </tbody></table>
@@ -30,17 +41,21 @@
   </section>
 
   <section class="bg-white rounded-xl border border-slate-200">
-    <div class="px-5 py-4 border-b border-slate-200"><h2 class="font-semibold text-base">Bantlar</h2>
-      <p class="text-xs text-slate-500 mt-0.5">Kod makine dosyasına olduğu gibi gider: harf ya da rakamla başlar, en çok 12 karakter, yalnız A-Z a-z 0-9 . _ - (Türkçe harf, boşluk, virgül yok). Sayı kodlar 0–10. "no", "yok", "none", "-" kod olamaz.</p></div>
+    <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start gap-3"><div class="flex-1 min-w-[16rem]"><h2 class="font-semibold text-base">Bantlar</h2>
+      <p class="text-xs text-slate-500 mt-0.5">Kod makine dosyasına olduğu gibi gider: harf ya da rakamla başlar, en çok 12 karakter, yalnız A-Z a-z 0-9 . _ - (Türkçe harf, boşluk, virgül yok). Sayı kodlar 0–10. "no", "yok", "none", "-" kod olamaz.
+        Açıklama, kalınlık, yükseklik ve renk atölyedekinin üstüne yazılır; fiyat ve tutkal boşsa atölyedeki değer kalır.</p></div>
+      <a href="/titaniumcam/ebat/tanim/bantlar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al">CSV indir</a></div>
     <div class="px-5 py-4 overflow-x-auto">
-      <table class="w-full min-w-[640px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5 w-32">Kod</th><th class="text-left pb-1.5">Açıklama</th><th class="text-left pb-1.5 w-24">Kalınlık</th><th class="text-left pb-1.5 w-32">Renk</th><th class="text-left pb-1.5 w-28">Metre fiyatı</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
+      <table class="w-full min-w-[860px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5 w-28">Kod</th><th class="text-left pb-1.5">Açıklama</th><th class="text-left pb-1.5 w-20">Kalınlık</th><th class="text-left pb-1.5 w-24">Yükseklik</th><th class="text-left pb-1.5 w-28">Renk</th><th class="text-left pb-1.5 w-24">Metre fiyatı</th><th class="text-left pb-1.5 w-24">Tutkal / m</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
         <tbody id="bnt">
         {% for b in bantlar + [None, None] %}
-        <tr><td class="pr-2 pb-2"><input name="b_kod" value="{{ b.kod if b else '' }}" maxlength="12" class="w-full px-3 py-2 font-mono" placeholder="0.8"></td>
+        <tr><td class="pr-2 pb-2"><input type="hidden" name="b_id" value="{{ b.id if b else '' }}"><input name="b_kod" value="{{ b.kod if b else '' }}" maxlength="12" class="w-full px-3 py-2 font-mono" placeholder="0.8"></td>
           <td class="pr-2 pb-2"><input name="b_aciklama" value="{{ b.aciklama if b else '' }}" maxlength="60" class="w-full px-3 py-2" placeholder="PVC 0,8 mm"></td>
           <td class="pr-2 pb-2"><input name="b_kal" value="{{ '%g'|format(b.kalinlik) if b and b.kalinlik else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right"></td>
+          <td class="pr-2 pb-2"><input name="b_yuk" value="{{ '%g'|format(b.yukseklik) if b and b.yukseklik else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" placeholder="22"></td>
           <td class="pr-2 pb-2"><input name="b_renk" value="{{ b.renk if b else '' }}" maxlength="30" class="w-full px-3 py-2"></td>
           <td class="pr-2 pb-2"><input name="b_fiyat" value="{{ '%g'|format(b.fiyat) if b and b.fiyat else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right"></td>
+          <td class="pr-2 pb-2"><input name="b_tutkal" value="{{ '%g'|format(b.tutkal) if b and b.tutkal is not none else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right"></td>
           <td class="pb-2">{{ sec('b_acik', b.acik if b else 1) }}</td></tr>
         {% endfor %}
         </tbody></table>
@@ -48,11 +63,23 @@
       <div class="flex flex-wrap gap-4 mt-4 pt-4 border-t border-slate-100">
         <label>Baş payı (mm) <input name="bas" value="{{ '%g'|format(bas) }}" inputmode="decimal" class="ml-1 w-20 px-3 py-2 text-right"></label>
         <label>Son payı (mm) <input name="son" value="{{ '%g'|format(son) }}" inputmode="decimal" class="ml-1 w-20 px-3 py-2 text-right"></label>
-        <span class="text-xs text-slate-500 self-center">Her bantlı kenara eklenir; bant metresi hesabında kullanılır. TitaniumCam'deki değerle aynı olmalı.</span>
+        <span class="text-xs text-slate-500 self-center">Her bantlı kenara eklenir; bant metresi hesabında kullanılır. Paylar atölyeye gönderilmez: TitaniumCam'deki değerle aynı olmalı.</span>
       </div>
     </div>
   </section>
-  <p class="text-xs text-slate-500">Satırı silmek için adını / kodunu boşaltın.</p>
+
+  <section class="bg-white rounded-xl border border-slate-200 px-5 py-4">
+    <h2 class="font-semibold text-base">TitaniumCam'e yayın</h2>
+    <div class="flex flex-wrap gap-x-6 gap-y-2 mt-3 items-center">
+      <label>Levhaları yayınla {{ sec('yayin_levha', yayin.levha) }}</label>
+      <label>Bantları yayınla {{ sec('yayin_bant', yayin.bant) }}</label>
+      {% if yayin.guncel %}<span class="text-xs text-slate-500">Son kayıt: {{ yayin.guncel[:16] }}</span>{% endif %}
+    </div>
+    <p class="text-xs text-slate-500 mt-2">"Hayır" seçilen tür hiç gönderilmez; atölyedeki o liste olduğu gibi kalır. "Evet" seçilince atölyede aynı adı / kalınlığı / ölçüyü (bantta aynı kodu) taşıyan satır buradaki satıra bağlanır:
+      stoğu, ölçüsü ve bantta açıklama, kalınlık, yükseklik, renk buradan gelir; burada boş bıraktığınız bant alanı atölyede de boşalır. Liste boşken "Evet" seçilirse daha önce buradan gitmiş satırlar atölyeden silinir.
+      Uç: <span class="font-mono">GET /api/titanium/v1/cutting-materials</span> — anahtarda <b>kesim</b> izni yeter.</p>
+  </section>
+  <p class="text-xs text-slate-500">Satırı silmek için adını / kodunu boşaltın. Satırın atölyedeki karşılığı kimliğiyle izlenir: adı ya da ölçüsü değişen satır atölyede de güncellenir.</p>
   <div class="sticky bottom-0 bg-slate-100/90 backdrop-blur py-3"><button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button></div>
 </form>
 <script>

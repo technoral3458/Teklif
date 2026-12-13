@@ -16,6 +16,9 @@ KALINLIK_EN_COK = 200.0
 SATIR_EN_COK = 1000
 EXCEL_EN_COK = 2 * 1024 * 1024
 KAL_TOL = 0.01
+# TitaniumCam'in levha / bant listesi sınırları (bu aralığın dışındaki satırı atölye atlar)
+LEVHA_KALINLIK_EN_COK, LEVHA_OLCU_EN_AZ, STOK_EN_COK = 100.0, 100.0, 1000000
+BANT_KALINLIK_EN_COK, BANT_YUKSEKLIK_EN_COK = 10.0, 100.0
 BANT_BICIM = re.compile(r"^[0-9A-Za-z][0-9A-Za-z._-]{0,11}$")
 BANTSIZ = {"", "-", "yok", "no", "none", "nan", "null"}
 KENARLAR = ("edge_length_1", "edge_length_2", "edge_width_1", "edge_width_2")
@@ -146,8 +149,10 @@ def satir_coz(ham, sip_mal, sip_kal, malzemeler, bantlar):
         g = None
     if m and boy and en and 0 < boy <= OLCU_EN_COK and 0 < en <= OLCU_EN_COK:
         kilit = g if g is not None else bool(m["suyuna"])
-        L, W = float(m["levha_boy"]), float(m["levha_en"])
-        if not ((boy <= L and en <= W) or (not kilit and boy <= W and en <= L)):
+        olculer = [(float(x["levha_boy"]), float(x["levha_en"])) for x in malzemeler          # aynı malzemenin bütün levha ölçüleri
+                   if x["ad"].casefold() == m["ad"].casefold() and abs(float(x["kalinlik"]) - float(m["kalinlik"])) <= KAL_TOL]
+        if not any((boy <= L and en <= W) or (not kilit and boy <= W and en <= L) for L, W in olculer):
+            L, W = max(olculer, key=lambda o: o[0] * o[1])
             uyari.append(f"Levhaya sığmıyor ({bicim(L):g} × {bicim(W):g}" + (", döndürülemez)" if kilit else ")"))
     satir = {"name": temiz(ham.get("name"), 60), "material": mal, "thickness_mm": kal,
              "length_mm": boy, "width_mm": en, "qty": int(q) if q is not None and q == int(q) else None,

@@ -317,6 +317,10 @@ MIGRATIONS = [
     ("api_keys", "last_station", "TEXT DEFAULT ''"),
     ("ekstra_parca", "renk_kod", "TEXT DEFAULT ''"),         # karteladan seçilen renk ('' = yok)
     ("ekstra_parca", "renk_ad", "TEXT DEFAULT ''"),
+    ("cutting_materials", "stok", "INTEGER"),                # depodaki tam levha adedi (NULL = sınırsız)
+    ("cutting_materials", "fiyat_m2", "REAL"),               # NULL = yayınlanmaz (atölyedeki fiyat kalır)
+    ("cutting_edge_bands", "yukseklik", "REAL DEFAULT 0"),
+    ("cutting_edge_bands", "tutkal", "REAL"),                # metre başına tutkal tutarı (NULL = yayınlanmaz)
     ("ekstra_parca", "proje", "TEXT DEFAULT ''"),            # ölçüye kesim projesinin adı ('' = tek parça)        # parça başına menteşe (kapak olarak kullanılacak parça)
 ]
 

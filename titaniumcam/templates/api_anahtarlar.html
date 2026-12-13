@@ -58,7 +58,8 @@ GET  {{ onek }}/ping
 GET  {{ onek }}/cutting-orders?status=approved&amp;unclaimed=1&amp;station=CNC-1        (kesim izni olan anahtar)
 POST {{ onek }}/cutting-orders/E-1001/claim     {"station": "CNC-1", "app": "TitaniumCam", "version": "2.0"}
 POST {{ onek }}/cutting-orders/E-1001/status    {"station": "CNC-1", "status": "released", "note": ""}
-     status: nested | in_production | done | released | rejected (rejected: note zorunlu)</pre>
+     status: nested | in_production | done | released | rejected (rejected: note zorunlu)
+GET  {{ onek }}/cutting-materials?station=CNC-1     (levha stoğu + bantlar; kesim izni; yayın Kesim siparişleri → Malzemeler ve bantlar'dan açılır)</pre>
   <p class="text-slate-500 mt-2">Ayrıntı: repodaki <code>titaniumcam/docs/titanium_api.md</code>.</p>
 </div>
 {% endblock %}

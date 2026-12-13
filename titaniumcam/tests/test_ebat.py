@@ -435,3 +435,150 @@ def test_olcuye_kesim_projesi(o):
     hv = _havuz(o, _anahtar(o)).json()["orders"]
     assert [x["id"] for x in hv] == [f"E-{s['id']}"] and hv[0]["lines"][1]["edges"] == ["1", "1", "1", "1"]
     _temizle(o)
+
+
+# ═══ Levha ve bant stoğu ucu (GET /cutting-materials) ════════════════════
+_SAYAC = [0]
+
+
+def _stok(o, k, ist=None):
+    """Her çağrı ayrı istasyon adıyla sorar (istasyon başına dakikada 10 istek sınırına takılmasın)."""
+    _SAYAC[0] += 1
+    ist = ist or f"IST-{_SAYAC[0]}"
+    return o["TC"](o["app"]).get(f"{A}/cutting-materials?station={ist}", headers=_h(k, ist))
+
+
+def _tanim_yaz(o, levhalar, bantlar, **ek):
+    """levhalar: (ad, kal, boy, en, stok, suyuna, fiyat, [id]) · bantlar: (kod, aciklama, kal, yuk, renk, fiyat, tutkal, [id])"""
+    L = [(list(x) + [""])[:8] for x in levhalar]
+    B = [(list(x) + [""])[:8] for x in bantlar]
+    veri = {"m_ad": [x[0] for x in L], "m_kal": [str(x[1]) for x in L], "m_boy": [str(x[2]) for x in L], "m_en": [str(x[3]) for x in L],
+            "m_stok": [str(x[4]) for x in L], "m_suyuna": [str(x[5]) for x in L], "m_fiyat": [str(x[6]) for x in L], "m_id": [str(x[7]) for x in L],
+            "m_acik": ["1"] * len(L),
+            "b_kod": [x[0] for x in B], "b_aciklama": [x[1] for x in B], "b_kal": [str(x[2]) for x in B], "b_yuk": [str(x[3]) for x in B],
+            "b_renk": [x[4] for x in B], "b_fiyat": [str(x[5]) for x in B], "b_tutkal": [str(x[6]) for x in B], "b_id": [str(x[7]) for x in B],
+            "b_acik": ["1"] * len(B), "bas": "15", "son": "15", **ek}
+    return o["admin"].post("/titaniumcam/ebat/tanim", data=veri, follow_redirects=False).headers["location"]
+
+
+ORNEK_L = [("Beyaz", 18, 2800, 2070, 25, 0, "245,5"), ("Antrasit", 18, 3660, 1830, 12, 1, 310), ("Ceviz Kaplama", 8, 2800, 2070, "", 0, "")]
+ORNEK_B = [("0.8", "Beyaz 0.8", "0.8", 22, "Beyaz", "2.1", "0.2"), ("1", "Beyaz 1", 1, 22, "Beyaz", "2.6", "")]
+
+
+def test_stok_ucu(o):
+    k = _anahtar(o)
+    # Yetki: anahtarsız 401, kesim izni olmayan anahtar 403, HTTP 403 — gövde her zaman JSON nesnesi
+    c = o["TC"](o["app"])
+    assert c.get(A + "/cutting-materials", headers=HTTPS).status_code == 401
+    r = c.get(A + "/cutting-materials", headers=_h(_anahtar(o, kesim=False, kabin=True)))
+    assert r.status_code == 403 and r.json()["error"]
+    assert c.get(A + "/cutting-materials", headers={"Authorization": f"Bearer {k}"}).status_code == 403
+
+    # Yayın yönetici açana kadar kapalı: liste dolu olsa da sheets / edge_bands anahtarı gitmez (atölyede hiçbir şey değişmez)
+    assert not {"sheets", "edge_bands"} & set(_stok(o, k).json())
+    assert "mesaj=" in _tanim_yaz(o, [(x[0], x[1], x[2], x[3], "", x[4], "") for x in LEVHALAR], [(b, "", "", "", "", "", "") for b in BANTLAR],
+                                  yayin_levha="1", yayin_bant="1")
+    # Stok girilmemiş liste → stock anahtarı var ve null (sınırsız); fiyat girilmediyse alan yok
+    r = _stok(o, k)
+    assert r.status_code == 200 and r.content[:1] == b"{" and "content-encoding" not in r.headers
+    assert r.headers["content-type"].startswith("application/json")
+    j = r.json()
+    assert [(s["material"], s["thickness_mm"]) for s in j["sheets"]] == [(x[0], x[1]) for x in LEVHALAR]
+    assert all(set(s) == {"id", "material", "thickness_mm", "length_mm", "width_mm", "stock", "grain"} and s["stock"] is None for s in j["sheets"])
+    assert [b["code"] for b in j["edge_bands"]] == BANTLAR
+    assert all(set(b) == {"id", "code", "description", "thickness_mm", "height_mm", "color"} for b in j["edge_bands"])
+    eski = {(s["material"], s["thickness_mm"]): s["id"] for s in j["sheets"]}
+    eski_b = {b["code"]: b["id"] for b in j["edge_bands"]}
+    en_buyuk = max(int(i[2:]) for i in eski.values())
+
+    # Belgedeki örnek (bölüm 8). Kimlik gönderilmese de aynı satır aynı kimliği korur; kalkan satır listeden çıkar
+    assert "mesaj=" in _tanim_yaz(o, ORNEK_L, ORNEK_B)
+    r = _stok(o, k)
+    j = r.json()
+    assert '"stock": null' in r.text and j["updated_at"].endswith("+03:00")
+    assert j["sheets"][0] == {"id": eski[("Beyaz", 18)], "material": "Beyaz", "thickness_mm": 18, "length_mm": 2800, "width_mm": 2070,
+                              "stock": 25, "grain": False, "price_m2": 245.5}
+    assert j["sheets"][1] == {"id": eski[("Antrasit", 18)], "material": "Antrasit", "thickness_mm": 18, "length_mm": 3660, "width_mm": 1830,
+                              "stock": 12, "grain": True, "price_m2": 310}
+    ceviz = j["sheets"][2]
+    assert ceviz["stock"] is None and "price_m2" not in ceviz and int(ceviz["id"][2:]) > en_buyuk and len(j["sheets"]) == 3
+    assert j["edge_bands"] == [
+        {"id": eski_b["0.8"], "code": "0.8", "description": "Beyaz 0.8", "thickness_mm": 0.8, "height_mm": 22, "color": "Beyaz", "price_m": 2.1, "glue_m": 0.2},
+        {"id": eski_b["1"], "code": "1", "description": "Beyaz 1", "thickness_mm": 1, "height_mm": 22, "color": "Beyaz", "price_m": 2.6}]
+
+    # S-03: stok 25 → 20; kimlikle gelen satırın adı / ölçüsü değişse de kimliği aynı kalır
+    no = lambda s: s["id"][2:]  # noqa: E731
+    L = [("Beyaz", 18, 2800, 2070, 20, 0, "245,5", no(j["sheets"][0])), ("Antrasit Mat", 18, 3660, 1830, 0, 1, 310, no(j["sheets"][1])),
+         ("Ceviz Kaplama", 8, 2800, 2070, "", 0, "", no(ceviz))]
+    # iki bant kod değiştirir (kod tekildir): kimlikler yerinde kalır
+    B = [("1", "Beyaz 0.8", "0.8", 22, "Beyaz", "2.1", "0.2", no(j["edge_bands"][0])), ("0.8", "Beyaz 1", 1, 22, "Beyaz", "2.6", "", no(j["edge_bands"][1]))]
+    assert "mesaj=" in _tanim_yaz(o, L, B)
+    j2 = _stok(o, k).json()
+    assert [(s["id"], s["material"], s["stock"]) for s in j2["sheets"]] == [
+        (j["sheets"][0]["id"], "Beyaz", 20), (j["sheets"][1]["id"], "Antrasit Mat", 0), (ceviz["id"], "Ceviz Kaplama", None)]
+    assert [(b["id"], b["code"]) for b in j2["edge_bands"]] == [(eski_b["0.8"], "1"), (eski_b["1"], "0.8")]
+
+    # S-04: silinen satır gider; silinen kimlik yeni satıra verilmez (en son kimlik silinse bile)
+    assert "mesaj=" in _tanim_yaz(o, [L[0], ("Yeni Desen", 18, 2800, 2070, 3, 0, "")], ORNEK_B)
+    j3 = _stok(o, k).json()
+    assert [s["material"] for s in j3["sheets"]] == ["Beyaz", "Yeni Desen"] and int(j3["sheets"][1]["id"][2:]) > int(ceviz["id"][2:])
+    assert j3["sheets"][0]["id"] == j["sheets"][0]["id"]
+
+    # TitaniumCam'in atlayacağı değerler kaydedilmez (liste değişmez)
+    for kotu, bant in (([("Beyaz", 18, 2800, 2070, "7.5", 0, "")], ORNEK_B), ([("Beyaz", 18, 2800, 2070, -3, 0, "")], ORNEK_B),
+                       ([("Beyaz", 18, 50, 2070, 1, 0, "")], ORNEK_B), ([("Beyaz", 150, 2800, 2070, 1, 0, "")], ORNEK_B),
+                       ([("Beyaz", 18, 2800, 2070, 1, 0, -1)], ORNEK_B), ([("Beyaz (Mat)", 18, 2800, 2070, 1, 0, "")], ORNEK_B),
+                       ([("Beyaz", 18, 2800, 2070, 1, 0, ""), ("beyaz", 18, 2800, 2070, 2, 0, "")], ORNEK_B),
+                       ([L[0]], [("PVC 1", "", "", "", "", "", "")]), ([L[0]], [("0.8", "", 1, 150, "", "", "")]),
+                       ([L[0]], [("1", "", 1, 22, "", "", ""), ("1.0", "", 1, 22, "", "", "")])):
+        assert "hata=" in _tanim_yaz(o, kotu, bant), (kotu, bant)
+    assert _stok(o, k).json()["sheets"] == j3["sheets"]
+
+    # Aynı malzeme + kalınlığın iki levha ölçüsü: iki ayrı satır; sipariş formunda tek seçenek, sığma denetimi ikisine bakar
+    assert "mesaj=" in _tanim_yaz(o, [("Beyaz", 18, 2800, 2070, 5, 0, ""), ("Beyaz", 18, 3660, 1830, 2, 0, "")], ORNEK_B)
+    iki = _stok(o, k).json()["sheets"]
+    assert [(s["length_mm"], s["width_mm"]) for s in iki] == [(2800, 2070), (3660, 1830)] and iki[0]["id"] != iki[1]["id"]
+    from routers import ebat as RE
+    assert [m["ad"] for m in RE._tanim_json(True)["malzemeler"]] == ["Beyaz"]
+    govde = {"project": "", "note": "", "material": "Beyaz", "thickness_mm": 18,
+             "lines": [{"name": "Uzun", "length_mm": 3500, "width_mm": 600, "qty": 1, "edges": ["", "", "", ""]}]}
+    d = o["musteri"].post("/magaza/ebat/denetle", json=govde).json()
+    assert not d["bozuk"] and not d["uyarili"]
+    # S-14: listede olmayan malzeme müşteri formundan gönderilemez
+    d = o["musteri"].post("/magaza/ebat/denetle", json={**govde, "material": "Olmayan"}).json()
+    assert d["bozuk"]
+
+    # S-06 / S-07: yayını kapalı türün anahtarı hiç gitmez; açık ama boş tür [] gider
+    assert "mesaj=" in _tanim_yaz(o, [L[0]], ORNEK_B, yayin_bant="0")
+    j = _stok(o, k).json()
+    assert "edge_bands" not in j and len(j["sheets"]) == 1
+    assert "mesaj=" in _tanim_yaz(o, [L[0]], ORNEK_B)                      # alan gönderilmezse ayar korunur
+    assert "edge_bands" not in _stok(o, k).json()
+    assert "mesaj=" in _tanim_yaz(o, [], [], yayin_bant="1", yayin_levha="1")
+    j = _stok(o, k).json()
+    assert j["sheets"] == [] and j["edge_bands"] == []
+    assert "mesaj=" in _tanim_yaz(o, [], [], yayin_bant="0", yayin_levha="0")
+    assert set(_stok(o, k).json()) == {"updated_at"}
+
+    # CSV (TitaniumCam → İçe al): BOM, CRLF, ayraç ;, ondalık virgül, sınırsız stok *
+    assert "mesaj=" in _tanim_yaz(o, ORNEK_L, ORNEK_B, yayin_bant="1", yayin_levha="1")
+    r = o["admin"].get("/titaniumcam/ebat/tanim/levhalar.csv")
+    assert r.content.startswith(b"\xef\xbb\xbf") and r.content.decode("utf-8-sig").split("\r\n") == [
+        "Malzeme;Kalınlık;Boy;En;Stok;Damar;m² fiyatı", "Beyaz;18;2800;2070;25;0;245,5", "Antrasit;18;3660;1830;12;1;310",
+        "Ceviz Kaplama;8;2800;2070;*;0;", ""]
+    assert o["admin"].get("/titaniumcam/ebat/tanim/bantlar.csv").content.decode("utf-8-sig").split("\r\n") == [
+        "Kod;Açıklama;Kalınlık;Yükseklik;Renk;Metre fiyatı;Tutkal / m", "0,8;Beyaz 0.8;0,8;22;Beyaz;2,1;0,2", "1;Beyaz 1;1;22;Beyaz;2,6;", ""]
+    assert o["TC"](o["app"]).get("/titaniumcam/ebat/tanim/levhalar.csv", follow_redirects=False).status_code in (302, 303, 307, 401)
+    assert "Stok (adet)" in o["admin"].get("/titaniumcam/ebat/tanim").text
+
+    # Hız sınırı: istasyon başına dakikada 10 istek; 429 gövdesi JSON; başka istasyon etkilenmez
+    k2 = _anahtar(o)
+    kodlar = [_stok(o, k2, "CNC-1").status_code for _ in range(11)]
+    assert kodlar == [200] * 10 + [429]
+    r = _stok(o, k2, "CNC-1")
+    assert r.status_code == 429 and r.json()["error"]
+    assert _stok(o, k2, "CNC-2").status_code == 200
+
+    # Diğer testler için baştaki liste
+    assert "mesaj=" in _tanim_yaz(o, [(x[0], x[1], x[2], x[3], "", x[4], "") for x in LEVHALAR], [(b, "", "", "", "", "", "") for b in BANTLAR],
+                                  yayin_levha="0", yayin_bant="0")

@@ -2,7 +2,7 @@
 
 Müşteri  : /magaza/ebat            (giriş gerekir; müşteri yalnız kendi siparişini görür)
 Yönetici : /titaniumcam/ebat       (onay, düzeltme, iptal, havuza geri alma, Excel) · /titaniumcam/ebat/tanim (malzeme / bant)
-API      : /api/titanium/v1/cutting-orders (+ /{id}/claim, /{id}/status) — kesim izni olan anahtar
+API      : /api/titanium/v1/cutting-orders (+ /{id}/claim, /{id}/status) · /cutting-materials (levha stoğu + bantlar) — kesim izni olan anahtar
 
 Optimizasyon, levha yerleşimi ve makine dosyası burada YAPILMAZ; TitaniumCam'de kalır. Web siparişi toplar, denetler
 (ebat.py — TitaniumCam'in kendi denetimiyle aynı kurallar) ve onaylatır.
@@ -48,9 +48,23 @@ def paylar():
         return 15.0, 15.0
 
 
+def yayin():
+    """Stok ucunun ayarı: levha / bant listesi yayınlanıyor mu, liste en son ne zaman kaydedildi.
+    Yayın, yönetici açana kadar kapalıdır: yayınlanan liste atölyedeki stok ve ölçülerin üstüne yazılır."""
+    from routers.kabin import _ayar
+    a = _ayar("ebat", {}) or {}
+    return {"levha": a.get("yayin_levha") is True, "bant": a.get("yayin_bant") is True, "guncel": str(a.get("guncel") or "")}
+
+
 def _tanim_json(yalniz_acik):
-    return {"malzemeler": [{"ad": m["ad"], "kalinlik": EB.bicim(m["kalinlik"]), "boy": EB.bicim(m["levha_boy"]),
-                            "en": EB.bicim(m["levha_en"]), "suyuna": bool(m["suyuna"])} for m in malzemeler(yalniz_acik)],
+    mal, gorulen = [], set()
+    for m in malzemeler(yalniz_acik):                         # aynı malzeme + kalınlığın ikinci levha ölçüsü seçim listesinde yinelenmez
+        k = (m["ad"].casefold(), round(float(m["kalinlik"]), 2))
+        if k not in gorulen:
+            gorulen.add(k)
+            mal.append({"ad": m["ad"], "kalinlik": EB.bicim(m["kalinlik"]), "boy": EB.bicim(m["levha_boy"]),
+                        "en": EB.bicim(m["levha_en"]), "suyuna": bool(m["suyuna"])})
+    return {"malzemeler": mal,
             "bantlar": [{"kod": b["kod"], "aciklama": b["aciklama"]} for b in bantlar(yalniz_acik)]}
 
 
@@ -396,57 +410,169 @@ async def y_liste(request: Request, durum: str = "bekliyor", mesaj: str = "", ha
 async def y_tanim(request: Request, mesaj: str = "", hata: str = ""):
     bas, son = paylar()
     return templates.TemplateResponse(request, "ebat_y_tanim.html", {
-        "request": request, "malzemeler": malzemeler(), "bantlar": bantlar(), "bas": bas, "son": son, "mesaj": mesaj[:200], "hata": hata[:300]})
+        "request": request, "malzemeler": malzemeler(), "bantlar": bantlar(), "bas": bas, "son": son, "yayin": yayin(),
+        "mesaj": mesaj[:200], "hata": hata[:300]})
+
+
+def _stok(v):
+    """Stok hücresi → (adet ya da None = sınırsız, hata)."""
+    s = str(v or "").strip().casefold()
+    if s in ("", "*", "sınırsız", "sinirsiz"):
+        return None, ""
+    x = EB.sayi(s)
+    if x is None or x != int(x) or not (0 <= x <= EB.STOK_EN_COK):
+        return None, "stok tam sayı olmalı (boş = sınırsız)"
+    return int(x), ""
+
+
+def _istege_bagli(v, en_cok=1e9):
+    """Boş bırakılabilen, eksi olamayan sayı → (değer ya da None, geçerli mi)."""
+    if not str(v or "").strip():
+        return None, True
+    x = EB.sayi(v)
+    return (x, True) if x is not None and 0 <= x <= en_cok else (None, False)
+
+
+def _kimlik_esle(yeni, eski, anahtar_yeni, anahtar_eski):
+    """Kaydedilen satırlara kalıcı kimlik dağıtır: formdaki kimlik geçerliyse o, değilse aynı içerikli eski satırınki.
+    Böylece satır silinip aynısı yeniden yazılsa da TitaniumCam'deki karşılığı aynı kalır. Kimliği 0 kalan satır yenidir."""
+    kullanilan = set()
+    for y in yeni:
+        if y["id"] in eski and y["id"] not in kullanilan:
+            kullanilan.add(y["id"])
+        else:
+            y["id"] = 0
+    bos = {}
+    for e in eski.values():
+        if e["id"] not in kullanilan:
+            bos.setdefault(anahtar_eski(e), e["id"])
+    for y in yeni:
+        if not y["id"] and anahtar_yeni(y) in bos:
+            y["id"] = bos.pop(anahtar_yeni(y))
+            kullanilan.add(y["id"])
+    return [i for i in eski if i not in kullanilan]
 
 
 @router.post("/titaniumcam/ebat/tanim")
 async def y_tanim_kaydet(request: Request):
-    """Malzeme, bant ve pay listelerini bütünüyle yazar. Kurallar TitaniumCam'in ad / kod kurallarıdır."""
+    """Malzeme, bant ve pay listelerini bütünüyle yazar. Kurallar TitaniumCam'in ad / kod / ölçü kurallarıdır.
+    Satır yerinde güncellenir: kimliği (API'de S-<id>, B-<id>) hiç değişmez ve silinen kimlik yeniden verilmez."""
     from routers.kabin import _ayar_yaz
     f = await request.form()
     hatalar, mal, bnt = [], [], []
-    al = lambda k: f.getlist(k)  # noqa: E731
-    for i, ad in enumerate(al("m_ad")):
+
+    def al(k, i):
+        l = f.getlist(k)
+        return str(l[i]) if i < len(l) else ""
+
+    def kimlik(k, i):
+        return int(al(k, i)) if al(k, i).isdigit() else 0
+
+    for i, ad in enumerate(f.getlist("m_ad")):
         ad = " ".join(str(ad).split())
         if not ad:
             continue
-        kal, boy, en = EB.sayi(al("m_kal")[i]), EB.sayi(al("m_boy")[i]), EB.sayi(al("m_en")[i])
+        kal, boy, en = EB.sayi(al("m_kal", i)), EB.sayi(al("m_boy", i)), EB.sayi(al("m_en", i))
+        stok, stok_hata = _stok(al("m_stok", i))
+        fiyat, fiyat_iyi = _istege_bagli(al("m_fiyat", i))
         if not EB.ad_gecerli(ad):
             hatalar.append(f"Malzeme adı geçersiz: {ad} — ( ) {{ }} % ; ve baştaki = + @ kullanılamaz")
-        elif kal is None or not (0 < kal <= EB.KALINLIK_EN_COK):
-            hatalar.append(f"{ad}: kalınlık 0–200 mm olmalı")
-        elif boy is None or en is None or not (0 < boy <= 10000 and 0 < en <= 10000):
-            hatalar.append(f"{ad}: levha boy ve en 0–10000 mm olmalı")
-        elif any(x["ad"].casefold() == ad.casefold() and abs(x["kalinlik"] - kal) <= EB.KAL_TOL for x in mal):
-            hatalar.append(f"{ad} {kal:g} listede iki kez var")
+        elif kal is None or not (0 < kal <= EB.LEVHA_KALINLIK_EN_COK):
+            hatalar.append(f"{ad}: kalınlık 0–100 mm olmalı")
+        elif boy is None or en is None or not (EB.LEVHA_OLCU_EN_AZ <= boy <= EB.OLCU_EN_COK and EB.LEVHA_OLCU_EN_AZ <= en <= EB.OLCU_EN_COK):
+            hatalar.append(f"{ad}: levha boy ve en 100–10000 mm olmalı")
+        elif stok_hata:
+            hatalar.append(f"{ad}: {stok_hata}")
+        elif not fiyat_iyi:
+            hatalar.append(f"{ad}: m² fiyatı sayı olmalı")
+        elif any(x["ad"].casefold() == ad.casefold() and abs(x["kalinlik"] - kal) <= EB.KAL_TOL
+                 and abs(x["boy"] - boy) < 0.5 and abs(x["en"] - en) < 0.5 for x in mal):
+            hatalar.append(f"{ad} {kal:g} ({boy:g} × {en:g}) listede iki kez var")
         else:
-            mal.append({"ad": ad, "kalinlik": kal, "boy": boy, "en": en, "suyuna": 1 if al("m_suyuna")[i] == "1" else 0,
-                        "acik": 1 if al("m_acik")[i] == "1" else 0})
-    for i, kod in enumerate(al("b_kod")):
+            mal.append({"id": kimlik("m_id", i), "ad": ad, "kalinlik": kal, "boy": boy, "en": en, "stok": stok, "fiyat": fiyat,
+                        "suyuna": 1 if al("m_suyuna", i) == "1" else 0, "acik": 0 if al("m_acik", i) == "0" else 1})
+    for i, kod in enumerate(f.getlist("b_kod")):
         if not str(kod).strip():
             continue
         k, h = EB.bant_kodu_tanim(kod)
+        kal, kal_iyi = _istege_bagli(al("b_kal", i), EB.BANT_KALINLIK_EN_COK)
+        yuk, yuk_iyi = _istege_bagli(al("b_yuk", i), EB.BANT_YUKSEKLIK_EN_COK)
+        fiyat, fiyat_iyi = _istege_bagli(al("b_fiyat", i))
+        tutkal, tutkal_iyi = _istege_bagli(al("b_tutkal", i))
         if h or not k:
             hatalar.append(f"Bant kodu geçersiz: {kod} — {h or 'boş'}")
         elif any(x["kod"] == k for x in bnt):
             hatalar.append(f"Bant kodu iki kez var: {k}")
+        elif not (kal_iyi and yuk_iyi):
+            hatalar.append(f"Bant {k}: kalınlık 0–10, yükseklik 0–100 mm olmalı")
+        elif not (fiyat_iyi and tutkal_iyi):
+            hatalar.append(f"Bant {k}: fiyat ve tutkal tutarı sayı olmalı")
         else:
-            bnt.append({"kod": k, "aciklama": EB.temiz(al("b_aciklama")[i], 60), "kalinlik": EB.sayi(al("b_kal")[i]) or 0,
-                        "renk": EB.temiz(al("b_renk")[i], 30), "fiyat": max(0.0, EB.sayi(al("b_fiyat")[i]) or 0),
-                        "acik": 1 if al("b_acik")[i] == "1" else 0})
+            bnt.append({"id": kimlik("b_id", i), "kod": k, "aciklama": EB.temiz(al("b_aciklama", i), 60), "kalinlik": kal or 0,
+                        "yukseklik": yuk or 0, "renk": EB.temiz(al("b_renk", i), 30), "fiyat": fiyat or 0, "tutkal": tutkal,
+                        "acik": 0 if al("b_acik", i) == "0" else 1})
     if hatalar:
         return RedirectResponse("/titaniumcam/ebat/tanim?hata=" + quote(" · ".join(hatalar)[:280]), status_code=303)
-    db.execute("DELETE FROM cutting_materials")
+
+    olcu = lambda ad, kal, boy, en: (ad.casefold(), round(float(kal), 2), round(float(boy)), round(float(en)))  # noqa: E731
+    for i in _kimlik_esle(mal, {m["id"]: m for m in malzemeler()}, lambda y: olcu(y["ad"], y["kalinlik"], y["boy"], y["en"]),
+                          lambda e: olcu(e["ad"], e["kalinlik"], e["levha_boy"], e["levha_en"])):
+        db.execute("DELETE FROM cutting_materials WHERE id=?", (i,))
     for i, m in enumerate(mal):
-        db.execute("INSERT INTO cutting_materials (ad, kalinlik, levha_boy, levha_en, suyuna, acik, sira) VALUES (?,?,?,?,?,?,?)",
-                   (m["ad"], m["kalinlik"], m["boy"], m["en"], m["suyuna"], m["acik"], i))
-    db.execute("DELETE FROM cutting_edge_bands")
+        deger = (m["ad"], m["kalinlik"], m["boy"], m["en"], m["suyuna"], m["acik"], i, m["stok"], m["fiyat"])
+        if m["id"]:
+            db.execute("UPDATE cutting_materials SET ad=?, kalinlik=?, levha_boy=?, levha_en=?, suyuna=?, acik=?, sira=?, stok=?, fiyat_m2=? "
+                       "WHERE id=?", deger + (m["id"],))
+        else:
+            db.execute("INSERT INTO cutting_materials (ad, kalinlik, levha_boy, levha_en, suyuna, acik, sira, stok, fiyat_m2) "
+                       "VALUES (?,?,?,?,?,?,?,?,?)", deger)
+    eski_bant = {b["id"]: b for b in bantlar()}
+    for i in _kimlik_esle(bnt, eski_bant, lambda y: y["kod"], lambda e: e["kod"]):
+        db.execute("DELETE FROM cutting_edge_bands WHERE id=?", (i,))
+    for b in bnt:                                             # kodu değişen satır önce boşa alınır (kod tekildir; iki satır kod değiştirebilir)
+        if b["id"] and eski_bant[b["id"]]["kod"] != b["kod"]:
+            db.execute("UPDATE cutting_edge_bands SET kod=? WHERE id=?", (f"~{b['id']}", b["id"]))
     for i, b in enumerate(bnt):
-        db.execute("INSERT INTO cutting_edge_bands (kod, aciklama, kalinlik, renk, fiyat, acik, sira) VALUES (?,?,?,?,?,?,?)",
-                   (b["kod"], b["aciklama"], b["kalinlik"], b["renk"], b["fiyat"], b["acik"], i))
-    bas, son = EB.sayi(f.get("bas")), EB.sayi(f.get("son"))
-    _ayar_yaz("ebat", {"bas": bas if bas is not None and 0 <= bas <= 200 else 15, "son": son if son is not None and 0 <= son <= 200 else 15})
+        deger = (b["kod"], b["aciklama"], b["kalinlik"], b["yukseklik"], b["renk"], b["fiyat"], b["tutkal"], b["acik"], i)
+        if b["id"]:
+            db.execute("UPDATE cutting_edge_bands SET kod=?, aciklama=?, kalinlik=?, yukseklik=?, renk=?, fiyat=?, tutkal=?, acik=?, sira=? "
+                       "WHERE id=?", deger + (b["id"],))
+        else:
+            db.execute("INSERT INTO cutting_edge_bands (kod, aciklama, kalinlik, yukseklik, renk, fiyat, tutkal, acik, sira) "
+                       "VALUES (?,?,?,?,?,?,?,?,?)", deger)
+    bas, son, y = EB.sayi(f.get("bas")), EB.sayi(f.get("son")), yayin()
+    _ayar_yaz("ebat", {"bas": bas if bas is not None and 0 <= bas <= 200 else 15, "son": son if son is not None and 0 <= son <= 200 else 15,
+                       "yayin_levha": f.get("yayin_levha", "1" if y["levha"] else "0") == "1",
+                       "yayin_bant": f.get("yayin_bant", "1" if y["bant"] else "0") == "1",
+                       "guncel": db.one("SELECT datetime('now','localtime') t")["t"]})
     return RedirectResponse("/titaniumcam/ebat/tanim?mesaj=Kaydedildi", status_code=303)
+
+
+def _csv(basliklar, satirlar):
+    """TitaniumCam'in "İçe al" biçimi: UTF-8 BOM, CRLF, ayraç ;, ondalık virgül."""
+    def h(v):
+        if v is None:
+            return ""
+        s = str(EB.bicim(v)).replace(".", ",") if isinstance(v, (int, float)) else str(v)
+        return '"' + s.replace('"', '""') + '"' if any(c in s for c in ';"\r\n') else s
+    return ("﻿" + "".join(";".join(h(x) for x in r) + "\r\n" for r in [basliklar] + satirlar)).encode("utf-8")
+
+
+@router.get("/titaniumcam/ebat/tanim/{ad}.csv")
+async def y_tanim_csv(ad: str):
+    """Levha ya da bant listesi (.csv): internet olmadan TitaniumCam → Levhalar ve bantlar → İçe al ile yüklenir."""
+    if ad == "levhalar":
+        govde = _csv(("Malzeme", "Kalınlık", "Boy", "En", "Stok", "Damar", "m² fiyatı"),
+                     [(m["ad"], m["kalinlik"], m["levha_boy"], m["levha_en"], "*" if m["stok"] is None else int(m["stok"]),
+                       1 if m["suyuna"] else 0, m["fiyat_m2"] or None) for m in malzemeler()])
+    elif ad == "bantlar":
+        sayi_kod = lambda k: k.replace(".", ",") if k.replace(".", "", 1).isdigit() else k  # noqa: E731
+        govde = _csv(("Kod", "Açıklama", "Kalınlık", "Yükseklik", "Renk", "Metre fiyatı", "Tutkal / m"),
+                     [(sayi_kod(b["kod"]), b["aciklama"], b["kalinlik"], b["yukseklik"], b["renk"], b["fiyat"] or None, b["tutkal"] or None)
+                      for b in bantlar()])
+    else:
+        return Response(status_code=404)
+    return Response(govde, media_type="text/csv; charset=utf-8", headers={"Content-Disposition": f'attachment; filename="{ad}.csv"'})
 
 
 @router.get("/titaniumcam/ebat/{oid:int}", response_class=HTMLResponse)
@@ -662,3 +788,58 @@ async def api_status(request: Request, id_: str):
         db.execute("UPDATE cutting_orders SET production_status=? WHERE id=?", (yeni, oid))
     _log(oid, istasyon, yeni, note, request, k["id"])
     return _json({"ok": True})
+
+
+# ── Levha ve bant stoğu: TitaniumCam "Levhalar ve bantlar" penceresini bu listeden doldurur (yalnız okuma) ──
+STOK_LIMIT = 10                                               # istasyon başına dakikada istek
+_STOK_HIZ = {}
+
+
+def stok_json():
+    """Yayınlanan liste. Kimlikler satırın veritabanı numarasıdır: değişmez, silinince yeniden verilmez.
+    Yayını kapalı türün anahtarı hiç gönderilmez (TitaniumCam o türe dokunmaz); açık ama boş tür [] gider."""
+    y, out = yayin(), {}
+    if y["guncel"]:
+        out["updated_at"] = TA._zaman(y["guncel"])
+    if y["levha"]:
+        out["sheets"] = []
+        for m in malzemeler():
+            s = {"id": f"S-{m['id']}", "material": EB.temiz(m["ad"], 80), "thickness_mm": EB.bicim(m["kalinlik"]),
+                 "length_mm": EB.bicim(m["levha_boy"]), "width_mm": EB.bicim(m["levha_en"]),
+                 "stock": None if m["stok"] is None else max(0, int(m["stok"])), "grain": bool(m["suyuna"])}
+            if m["fiyat_m2"] is not None:
+                s["price_m2"] = EB.bicim(m["fiyat_m2"])
+            out["sheets"].append(s)
+    if y["bant"]:
+        out["edge_bands"] = []
+        for b in bantlar():
+            s = {"id": f"B-{b['id']}", "code": b["kod"], "description": b["aciklama"] or "", "thickness_mm": EB.bicim(b["kalinlik"] or 0),
+                 "height_mm": EB.bicim(b["yukseklik"] or 0), "color": b["renk"] or ""}
+            if b["fiyat"]:
+                s["price_m"] = EB.bicim(b["fiyat"])
+            if b["tutkal"] is not None:
+                s["glue_m"] = EB.bicim(b["tutkal"])
+            out["edge_bands"].append(s)
+    return out
+
+
+@router.get(TA.ONEK + "/cutting-materials")
+async def api_malzemeler(request: Request, station: str = ""):
+    """Levha (stok adediyle) ve bant listesi. Sayfalama yok; bütün istasyonlara aynı liste gider."""
+    import time
+    from collections import deque
+    d = TA._dogrula(request, izin="kesim")
+    if isinstance(d, JSONResponse):
+        return d
+    k, baslik = d
+    simdi, anahtar = time.time(), (k["id"], (station or baslik).strip()[:40])
+    if len(_STOK_HIZ) > 500:                                  # bellek: süresi dolan sayaçlar atılır
+        for a in [a for a, q in _STOK_HIZ.items() if not q or simdi - q[-1] > 60]:
+            del _STOK_HIZ[a]
+    q = _STOK_HIZ.setdefault(anahtar, deque())
+    while q and simdi - q[0] > 60:
+        q.popleft()
+    if len(q) >= STOK_LIMIT:
+        return _json({"ok": False, "error": f"Dakikada en çok {STOK_LIMIT} istek"}, 429)
+    q.append(simdi)
+    return _json(stok_json())
