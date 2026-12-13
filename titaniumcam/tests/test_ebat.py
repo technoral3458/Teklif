@@ -582,3 +582,48 @@ def test_stok_ucu(o):
     # Diğer testler için baştaki liste
     assert "mesaj=" in _tanim_yaz(o, [(x[0], x[1], x[2], x[3], "", x[4], "") for x in LEVHALAR], [(b, "", "", "", "", "", "") for b in BANTLAR],
                                   yayin_levha="0", yayin_bant="0")
+
+
+def test_csv_yukle(o):
+    """İndirilen CSV yeniden yüklenebilir: dosya yalnız okunur (kayıt Kaydet'le), TitaniumCam'in yazdığı biçimler tanınır."""
+    import ebat as EB
+    assert "mesaj=" in _tanim_yaz(o, ORNEK_L, ORNEK_B)
+    yukle = lambda tur, veri, ad="liste.csv": o["admin"].post("/titaniumcam/ebat/tanim/csv", data={"tur": tur}, files={"dosya": (ad, veri, "text/csv")})  # noqa: E731
+    # gidiş-dönüş: indirilen dosya aynı satırları verir, veritabanı değişmez
+    once = o["db"].query("SELECT * FROM cutting_materials ORDER BY id")
+    r = yukle("levhalar", o["admin"].get("/titaniumcam/ebat/tanim/levhalar.csv").content)
+    assert r.status_code == 200 and r.json() == {"atlanan": [], "satirlar": [
+        {"ad": "Beyaz", "kal": "18", "boy": "2800", "en": "2070", "stok": "25", "suyuna": "0", "fiyat": "245,5"},
+        {"ad": "Antrasit", "kal": "18", "boy": "3660", "en": "1830", "stok": "12", "suyuna": "1", "fiyat": "310"},
+        {"ad": "Ceviz Kaplama", "kal": "8", "boy": "2800", "en": "2070", "stok": "", "suyuna": "0", "fiyat": ""}]}
+    r = yukle("bantlar", o["admin"].get("/titaniumcam/ebat/tanim/bantlar.csv").content)
+    assert [(b["kod"], b["kal"], b["tutkal"]) for b in r.json()["satirlar"]] == [("0.8", "0,8", "0,2"), ("1", "1", "")]
+    assert o["db"].query("SELECT * FROM cutting_materials ORDER BY id") == once
+    # yüklenen satırlar formdan kaydedilince (kimlik gönderilmese de) aynı kimlikte kalır, stok güncellenir
+    s = yukle("levhalar", "Malzeme;Kalınlık;Boy;En;Stok\r\nBeyaz;18;2800;2070;7\r\nAntrasit;18;3660;1830;*\r\n".encode("cp1254")).json()["satirlar"]
+    assert "fiyat" not in s[0] and "suyuna" not in s[0]                      # dosyada olmayan sütun satırda yer almaz
+    assert "mesaj=" in _tanim_yaz(o, [(x["ad"], x["kal"], x["boy"], x["en"], x["stok"], 0, "") for x in s], ORNEK_B)
+    yeni = o["db"].query("SELECT id, ad, stok FROM cutting_materials ORDER BY id")
+    assert [(m["id"], m["ad"], m["stok"]) for m in yeni] == [(once[0]["id"], "Beyaz", 7), (once[1]["id"], "Antrasit", None)]
+    # biçimler: başlıksız + virgül ayraç, sekme + JSON alan adları, Windows-1254; bozuk satır numarasıyla atlanır
+    assert EB.csv_oku(b"Antrasit,18,3660,1830,unlimited,evet,310\n", "levhalar")[0] == [
+        {"ad": "Antrasit", "kal": "18", "boy": "3660", "en": "1830", "stok": "", "suyuna": "1", "fiyat": "310"}]
+    assert EB.csv_oku(b"material\tthickness_mm\tlength_mm\twidth_mm\tstock\nBeyaz\t18\t2800\t2070\t-3\n", "levhalar")[0][0]["stok"] == "0"
+    assert EB.csv_oku("Malzeme;Kalınlık;Boy;En\r\nMeşe Açık;18;2800;2070\r\n".encode("cp1254"), "levhalar")[0][0]["ad"] == "Meşe Açık"
+    sat, atl, hata = EB.csv_oku("Malzeme;Kalınlık;Boy;En;Stok;Damar\r\n=Beyaz (Mat);18;2800;2070;1;0\r\nKötü;x;1;2;3;0\r\nMeşe;18;2800;2070;4,5;1\r\n"
+                                "Beyaz Mat;18,0;2800;2070;2;0\r\nCeviz;18;2800;2070;1;belki\r\n".encode(), "levhalar")
+    assert [x["ad"] for x in sat] == ["Beyaz Mat"] and not hata
+    assert atl == ["satır 3: kalınlık, boy ya da en sayı değil", "satır 4: stok tam sayı değil", "satır 5: aynı satır ikinci kez",
+                   "satır 6: damar değeri tanınmadı"]
+    sat, atl, _h = EB.csv_oku("Kod;Açıklama\r\nPVC 1;x\r\n1;a\r\n1.0;b\r\n".encode(), "bantlar")
+    assert [x["kod"] for x in sat] == ["1"] and len(atl) == 2
+    # hatalar: boş dosya, Excel dosyası, eksik sütun, büyük dosya, yanlış liste, girişsiz istek
+    for veri in (b"", b"PK\x03\x04\x00\x00xl", b"Stok;Damar\r\n1;0\r\n", b"x" * (EB.CSV_EN_COK + 1)):
+        r = yukle("levhalar", veri)
+        assert r.status_code == 400 and r.json()["hata"], veri[:20]
+    assert yukle("baska", b"a;b\n").status_code == 400
+    r = o["TC"](o["app"]).post("/titaniumcam/ebat/tanim/csv", data={"tur": "levhalar"}, files={"dosya": ("a.csv", b"Beyaz;18;2800;2070\n")},
+                               follow_redirects=False)
+    assert r.status_code in (302, 303, 307, 401)
+    assert "CSV yükle" in o["admin"].get("/titaniumcam/ebat/tanim").text
+    assert "mesaj=" in _tanim_yaz(o, [(x[0], x[1], x[2], x[3], "", x[4], "") for x in LEVHALAR], [(b, "", "", "", "", "", "") for b in BANTLAR])

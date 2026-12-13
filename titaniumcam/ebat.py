@@ -285,3 +285,110 @@ def excel_oku(veri):
     if not out:
         return None, "Dosyada satır yok"
     return out, ""
+
+
+# ── Levha / bant listesi CSV'si (TitaniumCam'in "Dışa aktar" biçimi; yönetici sayfasındaki "CSV yükle") ──
+CSV_EN_COK, CSV_SATIR_EN_COK = 1024 * 1024, 2000
+_CSV = {
+    "levhalar": (("ad", "kal", "boy", "en", "stok", "suyuna", "fiyat"), {
+        "malzeme": "ad", "malzemeadi": "ad", "ad": "ad", "material": "ad", "kalinlik": "kal", "thickness": "kal", "thicknessmm": "kal",
+        "boy": "boy", "levhaboy": "boy", "length": "boy", "lengthmm": "boy", "en": "en", "levhaen": "en", "width": "en", "widthmm": "en",
+        "stok": "stok", "stokadet": "stok", "stock": "stok", "damar": "suyuna", "suyuna": "suyuna", "grain": "suyuna",
+        "m²fiyati": "fiyat", "m2fiyati": "fiyat", "fiyat": "fiyat", "pricem2": "fiyat", "price": "fiyat"}),
+    "bantlar": (("kod", "aciklama", "kal", "yuk", "renk", "fiyat", "tutkal"), {
+        "kod": "kod", "code": "kod", "aciklama": "aciklama", "description": "aciklama", "kalinlik": "kal", "thickness": "kal", "thicknessmm": "kal",
+        "yukseklik": "yuk", "height": "yuk", "heightmm": "yuk", "renk": "renk", "color": "renk", "colour": "renk",
+        "metrefiyati": "fiyat", "fiyat": "fiyat", "pricem": "fiyat", "price": "fiyat", "tutkalm": "tutkal", "tutkal": "tutkal",
+        "gluem": "tutkal", "glue": "tutkal"})}
+_SINIRSIZ = {"", "*", "sınırsız", "sinirsiz", "unlimited"}
+_EVET, _HAYIR = {"1", "evet", "e", "yes", "y", "true", "var"}, {"", "0", "hayır", "hayir", "h", "no", "n", "false", "yok"}
+
+
+def _baslik(v):
+    s = str(v or "").casefold().replace("̇", "").translate(str.maketrans("ışğüöç", "isguoc"))
+    return "".join(c for c in s if c.isalnum())
+
+
+def csv_oku(veri, tur):
+    """CSV → (satırlar, atlananlar, hata). Ayraç ; , ya da sekme; UTF-8 (BOM'lu / BOM'suz) ya da Windows-1254; ondalık virgül.
+    Başlık tanınırsa sütunlar ada göre, tanınmazsa TitaniumCam'in sırasıyla okunur. Satırda yalnız dosyada bulunan sütunlar
+    yer alır (değerler metindir; aralık denetimi kayıtta yapılır). Bozuk satır atlanır ve satır numarasıyla bildirilir."""
+    import csv
+    if tur not in _CSV:
+        return [], [], "Bilinmeyen liste"
+    if not veri:
+        return [], [], "Dosya boş"
+    if len(veri) > CSV_EN_COK:
+        return [], [], "Dosya 1 MB'tan büyük olamaz"
+    try:
+        metin = veri.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        metin = veri.decode("cp1254", errors="replace")
+    if "\x00" in metin:
+        return [], [], "Dosya CSV değil (Excel dosyasını 'CSV' olarak kaydedin)"
+    ilk = next((s for s in metin.splitlines() if s.strip()), "")
+    ayrac = ";" if ";" in ilk else ("\t" if "\t" in ilk else ",")
+    try:
+        ham = [r for r in csv.reader(io.StringIO(metin, newline=""), delimiter=ayrac) if any(str(h).strip() for h in r)]
+    except csv.Error:
+        return [], [], "Dosya okunamadı"
+    if not ham:
+        return [], [], "Dosya boş"
+    sira, esler = _CSV[tur]
+    alanlar = [esler.get(_baslik(h)) for h in ham[0]]
+    basla = 1
+    if len([a for a in alanlar if a]) < 2:                    # başlık yok: sütunlar sabit sırada, ilk satır da veridir
+        alanlar, basla = list(sira), 0
+    if len(ham) - basla > CSV_SATIR_EN_COK:
+        return [], [], f"Dosyada en çok {CSV_SATIR_EN_COK} satır olabilir"
+    zorunlu = ("ad", "kal", "boy", "en") if tur == "levhalar" else ("kod",)
+    if any(z not in alanlar for z in zorunlu):
+        return [], [], "Dosyada şu sütunlar olmalı: " + (
+            "Malzeme, Kalınlık, Boy, En" if tur == "levhalar" else "Kod")
+    out, atlanan, gorulen = [], [], set()
+    for no, r in enumerate(ham[basla:], basla + 1):
+        s = {}
+        for a, h in zip(alanlar, r):
+            if a and a not in s:
+                s[a] = str(h).strip().lstrip("=+@").strip()
+        neden = ""
+        if tur == "levhalar":
+            s["ad"] = temiz(s.get("ad"), 80)
+            olcu = [sayi(s.get(k)) for k in ("kal", "boy", "en")]
+            if not s["ad"]:
+                neden = "malzeme adı yok"
+            elif None in olcu:
+                neden = "kalınlık, boy ya da en sayı değil"
+            if "stok" in s and not neden:
+                x = None if s["stok"].casefold() in _SINIRSIZ else sayi(s["stok"])
+                if s["stok"].casefold() in _SINIRSIZ:
+                    s["stok"] = ""
+                elif x is None or x != int(x):
+                    neden = "stok tam sayı değil"
+                else:
+                    s["stok"] = str(max(0, int(x)))           # eksi stok 0 sayılır (TitaniumCam'deki gibi)
+            if "suyuna" in s and not neden:
+                d = s["suyuna"].casefold()
+                if d not in _EVET | _HAYIR:
+                    neden = "damar değeri tanınmadı"
+                s["suyuna"] = "1" if d in _EVET else "0"
+            anahtar = (s["ad"].casefold(), *olcu)
+        else:
+            kod, h = bant_kodu_tanim(s.get("kod"))
+            if h or not kod:
+                neden = (h or "bant kodu boş").lower()
+            s["kod"] = kod or s.get("kod", "")
+            for k, n in (("aciklama", 60), ("renk", 30)):
+                if k in s:
+                    s[k] = temiz(s[k], n)
+            anahtar = s["kod"]
+        if not neden and anahtar in gorulen:
+            neden = "aynı satır ikinci kez"
+        if neden:
+            atlanan.append(f"satır {no}: {neden}")
+            continue
+        gorulen.add(anahtar)
+        out.append(s)
+    if not out:
+        return [], atlanan, "Dosyada geçerli satır yok" + (f" ({atlanan[0]})" if atlanan else "")
+    return out, atlanan, ""

@@ -22,7 +22,14 @@
     <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start gap-3"><div class="flex-1 min-w-[16rem]"><h2 class="font-semibold text-base">Levhalar</h2>
       <p class="text-xs text-slate-500 mt-0.5">Her kalınlık ve her levha ölçüsü ayrı satırdır (Beyaz 8, Beyaz 18; Beyaz 18 2800×2070 ve 3660×1830). Adda ( ) { } % ; ve baştaki = + @ kullanılamaz.
         Suyuna: desenli levha, parça döndürülmez. <b>Stok:</b> depodaki tam levha adedi; boş = sınırsız. Fiyat boşsa atölyedeki fiyat kalır.</p></div>
-      <a href="/titaniumcam/ebat/tanim/levhalar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al">CSV indir</a></div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <a href="/titaniumcam/ebat/tanim/levhalar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al ile de yüklenir">CSV indir</a>
+        <label class="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:border-emerald-500 cursor-pointer" title="İndirdiğiniz ya da TitaniumCam'den dışa aktardığınız CSV">CSV yükle
+          <input type="file" accept=".csv,.txt,text/csv" class="hidden" data-csv="levhalar" data-tablo="mal"></label>
+        <select data-csv-kip="mal" class="px-2 py-1.5" title="Birleştir: dosyadaki satır günceller / ekler, diğerleri kalır. Değiştir: dosyada olmayan satırlar silinir.">
+          <option value="birlestir">Birleştir</option><option value="degistir">Değiştir</option></select>
+      </div></div>
+    <div data-csv-mesaj="mal" class="hidden mx-5 mt-4 rounded-lg border px-4 py-2.5 text-sm"></div>
     <div class="px-5 py-4 overflow-x-auto">
       <table class="w-full min-w-[860px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5">Malzeme adı</th><th class="text-left pb-1.5 w-20">Kalınlık</th><th class="text-left pb-1.5 w-24">Levha boy</th><th class="text-left pb-1.5 w-24">Levha en</th><th class="text-left pb-1.5 w-24">Stok (adet)</th><th class="text-left pb-1.5 w-24">m² fiyatı</th><th class="text-left pb-1.5 w-24">Suyuna</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
         <tbody id="mal">
@@ -44,7 +51,14 @@
     <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start gap-3"><div class="flex-1 min-w-[16rem]"><h2 class="font-semibold text-base">Bantlar</h2>
       <p class="text-xs text-slate-500 mt-0.5">Kod makine dosyasına olduğu gibi gider: harf ya da rakamla başlar, en çok 12 karakter, yalnız A-Z a-z 0-9 . _ - (Türkçe harf, boşluk, virgül yok). Sayı kodlar 0–10. "no", "yok", "none", "-" kod olamaz.
         Açıklama, kalınlık, yükseklik ve renk atölyedekinin üstüne yazılır; fiyat ve tutkal boşsa atölyedeki değer kalır.</p></div>
-      <a href="/titaniumcam/ebat/tanim/bantlar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al">CSV indir</a></div>
+      <div class="flex flex-wrap items-center gap-2 text-xs">
+        <a href="/titaniumcam/ebat/tanim/bantlar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al ile de yüklenir">CSV indir</a>
+        <label class="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:border-emerald-500 cursor-pointer" title="İndirdiğiniz ya da TitaniumCam'den dışa aktardığınız CSV">CSV yükle
+          <input type="file" accept=".csv,.txt,text/csv" class="hidden" data-csv="bantlar" data-tablo="bnt"></label>
+        <select data-csv-kip="bnt" class="px-2 py-1.5" title="Birleştir: dosyadaki satır günceller / ekler, diğerleri kalır. Değiştir: dosyada olmayan satırlar silinir.">
+          <option value="birlestir">Birleştir</option><option value="degistir">Değiştir</option></select>
+      </div></div>
+    <div data-csv-mesaj="bnt" class="hidden mx-5 mt-4 rounded-lg border px-4 py-2.5 text-sm"></div>
     <div class="px-5 py-4 overflow-x-auto">
       <table class="w-full min-w-[860px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5 w-28">Kod</th><th class="text-left pb-1.5">Açıklama</th><th class="text-left pb-1.5 w-20">Kalınlık</th><th class="text-left pb-1.5 w-24">Yükseklik</th><th class="text-left pb-1.5 w-28">Renk</th><th class="text-left pb-1.5 w-24">Metre fiyatı</th><th class="text-left pb-1.5 w-24">Tutkal / m</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
         <tbody id="bnt">
@@ -83,9 +97,40 @@
   <div class="sticky bottom-0 bg-slate-100/90 backdrop-blur py-3"><button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6 py-2.5 font-semibold">Kaydet</button></div>
 </form>
 <script>
-document.querySelectorAll('[data-ekle]').forEach(b => b.addEventListener('click', () => {
-  const t = document.getElementById(b.dataset.ekle), s = t.lastElementChild.cloneNode(true);
-  s.querySelectorAll('input').forEach(i => i.value = ''); t.appendChild(s); s.querySelector('input').focus();
+const yeniSatir = t => { const s = t.lastElementChild.cloneNode(true);
+  s.querySelectorAll('input').forEach(i => i.value = ''); s.classList.remove('bg-amber-50', 'opacity-50'); t.appendChild(s); return s; };
+document.querySelectorAll('[data-ekle]').forEach(b => b.addEventListener('click', () => yeniSatir(document.getElementById(b.dataset.ekle)).querySelector('input:not([type=hidden])').focus()));
+
+// CSV yükle: dosya sunucuda okunur, satırlar tabloya işlenir; Kaydet'e basılana kadar hiçbir şey saklanmaz
+const ALAN = {mal: {ad: 'm_ad', kal: 'm_kal', boy: 'm_boy', en: 'm_en', stok: 'm_stok', suyuna: 'm_suyuna', fiyat: 'm_fiyat'},
+              bnt: {kod: 'b_kod', aciklama: 'b_aciklama', kal: 'b_kal', yuk: 'b_yuk', renk: 'b_renk', fiyat: 'b_fiyat', tutkal: 'b_tutkal'}};
+const say = v => parseFloat(String(v).replace(',', '.'));
+const hucre = (tr, ad) => tr.querySelector(`[name=${ad}]`);
+const anahtar = {mal: g => g('ad').trim().toLowerCase() + '|' + say(g('kal')) + '|' + say(g('boy')) + '|' + say(g('en')), bnt: g => g('kod').trim()};
+document.querySelectorAll('[data-csv]').forEach(inp => inp.addEventListener('change', async () => {
+  const dosya = inp.files[0], ad = inp.dataset.tablo, t = document.getElementById(ad), A = ALAN[ad], kutu = document.querySelector(`[data-csv-mesaj=${ad}]`);
+  if (!dosya) return;
+  const yaz = (metin, iyi) => { kutu.textContent = metin; kutu.className = 'mx-5 mt-4 rounded-lg border px-4 py-2.5 text-sm ' + (iyi ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-red-50 border-red-200 text-red-800'); };
+  const fd = new FormData(); fd.append('dosya', dosya); fd.append('tur', inp.dataset.csv); inp.value = '';
+  let j;
+  try { const r = await fetch('/titaniumcam/ebat/tanim/csv', {method: 'POST', body: fd}); j = await r.json(); if (!r.ok) throw new Error(j.hata || 'Dosya okunamadı'); }
+  catch (e) { return yaz('⚠ ' + (e.message || 'Dosya okunamadı'), false); }
+  const dolu = tr => hucre(tr, ad === 'mal' ? 'm_ad' : 'b_kod').value.trim() !== '';
+  const mevcut = new Map();
+  [...t.children].filter(dolu).forEach(tr => mevcut.set(anahtar[ad](k => hucre(tr, A[k]).value), tr));
+  const gelen = new Set(); let yeni = 0, guncel = 0, silinen = 0;
+  for (const s of j.satirlar) {
+    const k = anahtar[ad](x => s[x] == null ? '' : s[x]);
+    let tr = mevcut.get(k);
+    if (tr) guncel++; else { tr = [...t.children].find(x => !dolu(x) && !x.dataset.csv) || yeniSatir(t); yeni++; }
+    tr.dataset.csv = '1'; gelen.add(tr); tr.classList.add('bg-amber-50'); tr.classList.remove('opacity-50');
+    for (const [alan, form] of Object.entries(A)) if (alan in s) hucre(tr, form).value = s[alan];
+  }
+  if (document.querySelector(`[data-csv-kip=${ad}]`).value === 'degistir')
+    [...t.children].filter(tr => dolu(tr) && !gelen.has(tr)).forEach(tr => { tr.querySelectorAll('input').forEach(i => i.value = ''); tr.classList.add('opacity-50'); silinen++; });
+  yaz(`${dosya.name}: ${yeni} yeni · ${guncel} güncellenecek` + (silinen ? ` · ${silinen} silinecek` : '') +
+      (j.atlanan.length ? ` · ${j.atlanan.length} satır atlandı (${j.atlanan.slice(0, 5).join('; ')}${j.atlanan.length > 5 ? '; …' : ''})` : '') +
+      ' — henüz kaydedilmedi: tabloyu denetleyip Kaydet\'e basın.', true);
 }));
 </script>
 {% endblock %}

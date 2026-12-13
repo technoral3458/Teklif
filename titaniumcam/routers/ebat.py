@@ -417,7 +417,7 @@ async def y_tanim(request: Request, mesaj: str = "", hata: str = ""):
 def _stok(v):
     """Stok hücresi → (adet ya da None = sınırsız, hata)."""
     s = str(v or "").strip().casefold()
-    if s in ("", "*", "sınırsız", "sinirsiz"):
+    if s in ("", "*", "sınırsız", "sinirsiz", "unlimited"):
         return None, ""
     x = EB.sayi(s)
     if x is None or x != int(x) or not (0 <= x <= EB.STOK_EN_COK):
@@ -556,6 +556,19 @@ def _csv(basliklar, satirlar):
         s = str(EB.bicim(v)).replace(".", ",") if isinstance(v, (int, float)) else str(v)
         return '"' + s.replace('"', '""') + '"' if any(c in s for c in ';"\r\n') else s
     return ("﻿" + "".join(";".join(h(x) for x in r) + "\r\n" for r in [basliklar] + satirlar)).encode("utf-8")
+
+
+@router.post("/titaniumcam/ebat/tanim/csv")
+async def y_tanim_csv_oku(request: Request):
+    """Yüklenen CSV → satırlar (JSON). Hiçbir şey kaydedilmez: sayfa satırları tabloya işler, yönetici Kaydet'e basar."""
+    f = await request.form()
+    dosya = f.get("dosya")
+    if not getattr(dosya, "filename", ""):
+        return JSONResponse({"hata": "Dosya seçin"}, status_code=400)
+    satirlar, atlanan, hata = EB.csv_oku(await dosya.read(EB.CSV_EN_COK + 1), str(f.get("tur") or ""))
+    if hata:
+        return JSONResponse({"hata": hata}, status_code=400)
+    return {"satirlar": satirlar, "atlanan": atlanan}
 
 
 @router.get("/titaniumcam/ebat/tanim/{ad}.csv")

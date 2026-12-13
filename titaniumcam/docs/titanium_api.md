@@ -198,6 +198,9 @@ seçimi de aynı listeden gelir (`material` metni iki yerde birebir aynıdır).
   atölyede olduğu gibi kalır). Bantta `description`, `thickness_mm`, `height_mm`, `color` her zaman gönderilir.
 - Hız sınırı: istasyon başına dakikada 10 istek (aşılırsa 429 JSON). Tek depo vardır; bütün istasyonlar aynı listeyi alır.
 - Aynı liste yönetici sayfasından CSV olarak da iner (*CSV indir*; TitaniumCam → Levhalar ve bantlar → İçe al biçimi).
+  *CSV yükle* aynı biçimi (ve TitaniumCam'in *Dışa aktar* dosyasını) geri okur: ayraç `;` `,` ya da sekme, UTF-8 ya da Windows-1254,
+  başlık Türkçe / İngilizce / JSON alan adı. Satırlar tabloya işlenir, **Kaydet**'e basılınca saklanır. *Birleştir*: dosyadaki satır
+  günceller / ekler; *Değiştir*: dosyada olmayan satırlar silinir. Bozuk satır atlanır ve satır numarasıyla gösterilir.
 
 ```bash
 curl -s -H "Authorization: Bearer $K" -H "X-Titanium-Station: CNC-1" -H "Accept: application/json" "$S/cutting-materials?station=CNC-1"
