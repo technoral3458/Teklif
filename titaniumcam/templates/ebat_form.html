@@ -143,16 +143,10 @@
       <button type="button" id="gEkle" class="tam bg-emerald-600 hover:bg-emerald-700 text-white font-bold rounded-lg px-4 py-2 whitespace-nowrap">＋ Ekle</button>
     </div>
     <div id="girisHata" class="hidden text-xs font-semibold text-red-700 mt-2" role="alert"></div>
-    <p class="text-xs text-slate-500 mt-2"><b>Boy</b>, parçanın levha boyu (desen) yönündeki ölçüsüdür. Ölçüler <b>kesim ölçüsüdür</b>: bant kalınlığı düşülmez, yazdığınız ölçüde kesilir.
-      <b>B1 / B2</b> boy boyunca, <b>E1 / E2</b> en boyunca uzanan kenarlardır (Boy 1, Boy 2, En 1, En 2). Enter sonraki alana geçer, son alanda satırı ekler.
-      Her eklemeden sonra bütün alanlar sıfırlanır: malzeme, bant ve damar bir sonraki parçaya taşınmaz.</p>
     <div class="flex flex-wrap items-center gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
       <label class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium cursor-pointer hover:border-emerald-500" title="Excel (.xlsx) ya da CSV">Liste yükle<input type="file" id="xls" accept=".xlsx,.csv,.txt,text/csv" class="hidden"></label>
       <button type="button" id="indir" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:border-emerald-500" title="Tablodaki listeyi Excel olarak indir; aynı dosya geri yüklenebilir">Listeyi indir</button>
       {% if not yonetici %}<a href="/magaza/ebat/sablon.xlsx" class="text-emerald-700 font-medium hover:underline">Boş şablon</a>{% endif %}
-      <details class="basis-full"><summary class="cursor-pointer text-slate-600 font-medium select-none">Excel'den kopyala-yapıştır</summary>
-        <textarea id="yapistir" rows="3" class="mt-2 w-full border border-slate-300 rounded-lg px-3 py-2 font-mono text-xs" placeholder="Excel'den satırları kopyalayıp buraya yapıştırın. Sütunlar: Ad, Boy, En, Adet, Bant Boy 1, Bant Boy 2, Bant En 1, Bant En 2 — ya da şablonun 13 sütunu."></textarea>
-        <button type="button" id="yapistirEkle" class="mt-1 rounded-lg bg-slate-900 text-white px-3 py-1.5 font-semibold">Satırları ekle</button></details>
     </div>
   </div>
   {% endif %}
@@ -291,6 +285,7 @@
       if (!r.length_mm || !r.width_mm) { girisHata('Boy ve en girin'); $(!r.length_mm ? '#gBoy' : '#gEn').focus(); return; }
       if ([...document.querySelectorAll('.gk')].some(c => c.checked) && !$('#gBant').value) { girisHata('Bantlı kenar seçtiniz: bant kodunu da seçin'); $('#gBant').focus(); return; }
       r.length_mm = isNaN(+r.length_mm) ? r.length_mm : +r.length_mm; r.width_mm = isNaN(+r.width_mm) ? r.width_mm : +r.width_mm; r.qty = isNaN(+r.qty) || r.qty === '' ? r.qty : +r.qty;
+      if (!$('#varsayilan').value && $('#gMal').value !== '') $('#varsayilan').value = $('#gMal').value;   // varsayılan boşsa satırın malzemesi varsayılan olur
       if (duzen >= 0) { L[duzen] = r; duzen = -1; $('#gEkle').textContent = '＋ Ekle'; }
       else { if (L.length >= V.satir_en_cok) return alert('Bir siparişte en çok ' + V.satir_en_cok + ' satır olabilir'); L.push(r); }
       sifirla(); degisti(); $('#gAd').focus();
@@ -320,23 +315,6 @@
     });
     ['project', 'note', 'varsayilan'].forEach(k => $('#' + k).addEventListener('input', degisti));
 
-    // Excel'den yapıştır: sekmeyle ayrılmış satırlar
-    function yapistir(metin) {
-      const yeni = [];
-      for (const satir of metin.split(/\r?\n/)) {
-        const h = satir.split('\t').map(x => x.trim());
-        if (h.every(x => !x) || h.some(x => /^boy$/i.test(x))) continue;                 // boş ya da başlık satırı
-        let r;
-        if (h.length >= 12) r = {name: h[1], material: h[2], thickness_mm: h[3] === '' ? null : h[3].replace(',', '.'), length_mm: h[4], width_mm: h[5], qty: h[6], edges: h.slice(7, 11), grain: h[11], note: h[12] || ''};
-        else { const s = /^[\d.,]+$/.test(h[0]) ? 0 : 1; r = {name: s ? h[0] : '', material: '', thickness_mm: null, length_mm: h[s], width_mm: h[s + 1], qty: h[s + 2] || 1, edges: h.slice(s + 3, s + 7), grain: '', note: ''}; }
-        const say = x => { const y = String(x == null ? '' : x).replace(',', '.'); return y !== '' && !isNaN(+y) ? +y : y; };
-        yeni.push({name: r.name || '', material: r.material || '', thickness_mm: r.thickness_mm == null ? null : say(r.thickness_mm), length_mm: say(r.length_mm), width_mm: say(r.width_mm), qty: say(r.qty),
-                   edges: [0, 1, 2, 3].map(i => r.edges[i] || ''), grain_locked: /^[✓✔x]$/i.test(r.grain) ? true : /^[✗✘]$/.test(r.grain) ? false : null, note: r.note});
-      }
-      if (L.length + yeni.length > V.satir_en_cok) return alert('Bir siparişte en çok ' + V.satir_en_cok + ' satır olabilir');
-      L.push(...yeni); degisti(); return yeni.length;
-    }
-    $('#yapistirEkle').addEventListener('click', () => { if (yapistir($('#yapistir').value)) $('#yapistir').value = ''; });
     $('#xls').addEventListener('change', async e => {
       const f = e.target.files[0]; if (!f) return;
       const fd = new FormData(); fd.append('dosya', f); e.target.value = '';
