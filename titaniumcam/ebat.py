@@ -421,3 +421,71 @@ def csv_oku(veri, tur):
     if not out:
         return [], atlanan, "Dosyada geçerli satır yok" + (f" ({atlanan[0]})" if atlanan else "")
     return out, atlanan, ""
+
+
+# ── Plaka hesabı: tahmini levha sayısı × levha fiyatı + levha başına kesim ücreti + bant metresi ──
+def levha_fiyati(m):
+    """Levhanın satış fiyatı: girildiyse levha fiyatı, değilse m² fiyatı × levha alanı. İkisi de yoksa None."""
+    if m.get("fiyat_levha") is not None:
+        return float(m["fiyat_levha"])
+    if m.get("fiyat_m2") is not None:
+        return round(float(m["fiyat_m2"]) * float(m["levha_boy"]) * float(m["levha_en"]) / 1e6, 2)
+    return None
+
+
+def fiyat_hesapla(satirlar, malzemeler, bantlar, bas=15.0, son=15.0, testere=4.0, kenar=10.0):
+    """Denetlenmiş satırlar → plaka hesabı. Levha sayısı tahmindir (kesim.py yerleşimi); gerçek optimizasyon TitaniumCam'dedir.
+    Aynı malzemenin birden çok levha ölçüsü varsa en az sığmayan, sonra en ucuza çıkan seçilir."""
+    import kesim as KS
+    gruplar = {}
+    for s in satirlar:
+        if s.get("material") and s.get("thickness_mm") and s.get("length_mm") and s.get("width_mm") and s.get("qty"):
+            gruplar.setdefault((s["material"].casefold(), round(float(s["thickness_mm"]), 2)), []).append(s)
+    out = []
+    for (ad, kal), grup in gruplar.items():
+        levhalar = [m for m in malzemeler if m["ad"].casefold() == ad and abs(float(m["kalinlik"]) - kal) <= KAL_TOL]
+        if not levhalar:                                      # listede olmayan malzeme: denetim zaten hata verir
+            continue
+        parcalar = [{"boy": s["length_mm"], "en": s["width_mm"], "adet": s["qty"], "ad": s.get("name") or ""} for s in grup]
+        adet = sum(p["adet"] for p in parcalar)
+        iyi = None
+        for m in levhalar:
+            # tahmin tek yönle yapılır: gruptaki her parça dönebiliyorsa serbest, biri bile dönemiyorsa hepsi desen yönünde
+            serbest = all(s.get("grain_locked") is False or (s.get("grain_locked") is None and not m["suyuna"]) for s in grup)
+            r = KS.yerlestir(parcalar, {"boy": float(m["levha_boy"]), "en": float(m["levha_en"])}, "serbest" if serbest else "suyuna", testere, kenar)
+            lf, ku = levha_fiyati(m), float(m.get("kesim_ucreti") or 0)
+            sig = sum(p["adet"] for p in r["sigmayan"])
+            puan = (sig, lf is None, r["plaka_sayisi"] * ((lf or 0) + ku) if lf is not None else r["levha_m2"], r["levha_m2"])
+            if iyi is None or puan < iyi[0]:
+                iyi = (puan, m, r, lf, ku, sig)
+        _p, m, r, lf, ku, sig = iyi
+        out.append({"anahtar": f"{m['ad']}|{bicim(m['kalinlik']):g}", "malzeme": m["ad"], "kalinlik": bicim(m["kalinlik"]),
+                    "levha": f"{bicim(m['levha_boy']):g} × {bicim(m['levha_en']):g}", "plaka": r["plaka_sayisi"], "fire": r["fire"],
+                    "levha_fiyat": lf, "kesim": ku, "sigmayan": sig, "sinir": adet - sig > r["parca_adet"]})
+    fiyat = {b["kod"]: float(b.get("fiyat") or 0) for b in bantlar}
+    return {"gruplar": out, "bantlar": [{"kod": b["kod"], "metre": b["metre"], "fiyat": fiyat.get(b["kod"], 0.0)}
+                                        for b in ozet(satirlar, bas, son)["bant"]]}
+
+
+def fiyat_sonuc(hesap, elle=None):
+    """Plaka hesabı + yöneticinin elle düzeltmesi → gösterilecek sonuç. elle: {"plaka": {anahtar: adet}, "tutar": x}.
+    Fiyatı girilmemiş levha, sığmayan parça ya da tahmin sınırı varsa `eksik` olur ve (elle tutar yoksa) tutar None kalır."""
+    hesap, elle = hesap or {}, elle or {}
+    plaka_elle = elle.get("plaka") if isinstance(elle.get("plaka"), dict) else {}
+    gruplar, levha_t, kesim_t, eksik = [], 0.0, 0.0, False
+    for g in hesap.get("gruplar") or []:
+        n = plaka_elle.get(g["anahtar"])
+        son = int(n) if isinstance(n, (int, float)) and not isinstance(n, bool) and 0 <= n <= 100000 else g["plaka"]
+        lf = g["levha_fiyat"]
+        levha_t += son * (lf or 0)
+        kesim_t += son * g["kesim"]
+        eksik = eksik or lf is None or (son == g["plaka"] and (g["sigmayan"] > 0 or g.get("sinir")))
+        gruplar.append({**g, "plaka_son": son, "elle": son != g["plaka"], "tutar": None if lf is None else round(son * (lf + g["kesim"]), 2)})
+    bantlar = [{**b, "tutar": round(b["metre"] * b["fiyat"], 2)} for b in hesap.get("bantlar") or []]
+    bant_t = sum(b["tutar"] for b in bantlar)
+    hesaplanan = round(levha_t + kesim_t + bant_t, 2)
+    et = elle.get("tutar")
+    et = float(et) if isinstance(et, (int, float)) and not isinstance(et, bool) and et >= 0 else None
+    return {"gruplar": gruplar, "bantlar": bantlar, "plaka": sum(g["plaka_son"] for g in gruplar), "levha_tutar": round(levha_t, 2),
+            "kesim_tutar": round(kesim_t, 2), "bant_tutar": round(bant_t, 2), "hesaplanan": hesaplanan, "eksik": eksik,
+            "elle_tutar": et, "tutar": et if et is not None else (None if eksik or not gruplar else hesaplanan)}

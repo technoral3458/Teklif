@@ -20,7 +20,7 @@
 
 <div class="bg-white rounded-xl border border-slate-200 overflow-x-auto">
   <table class="w-full text-sm">
-    <thead class="bg-slate-50 text-slate-500 text-xs"><tr><th class="p-3 text-left">Sipariş</th><th class="p-3 text-left">Müşteri</th><th class="p-3 text-right">Satır</th><th class="p-3 text-right">Parça</th><th class="p-3 text-right">m²</th><th class="p-3 text-left">Bant (m)</th><th class="p-3 text-left">Denetim</th><th class="p-3 text-left">Durum</th></tr></thead>
+    <thead class="bg-slate-50 text-slate-500 text-xs"><tr><th class="p-3 text-left">Sipariş</th><th class="p-3 text-left">Müşteri</th><th class="p-3 text-right">Satır</th><th class="p-3 text-right">Parça</th><th class="p-3 text-right">m²</th><th class="p-3 text-left">Bant (m)</th><th class="p-3 text-right">Tutar</th><th class="p-3 text-left">Denetim</th><th class="p-3 text-left">Durum</th></tr></thead>
     <tbody>
     {% for o in siparisler %}
     <tr class="border-t border-slate-100 hover:bg-slate-50">
@@ -28,10 +28,11 @@
       <td class="p-3">{{ o.customer }}</td>
       <td class="p-3 text-right tabular-nums">{{ o.ozet.satir }}</td><td class="p-3 text-right tabular-nums">{{ o.ozet.parca }}</td><td class="p-3 text-right tabular-nums">{{ '%.2f'|format(o.ozet.m2) }}</td>
       <td class="p-3 text-xs">{% for b in o.ozet.bant %}{{ b.kod }}: {{ '%.1f'|format(b.metre) }}{% if not loop.last %} · {% endif %}{% else %}—{% endfor %}</td>
+      <td class="p-3 text-right tabular-nums whitespace-nowrap">{% if o.tutar is not none %}{{ '{:,.2f}'.format(o.tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺{% else %}<span class="text-slate-400">—</span>{% endif %}</td>
       <td class="p-3 text-xs font-semibold">{% if o.bozuk %}<span class="text-red-700">✕ Bozuk</span>{% elif o.uyarili %}<span class="text-amber-700">⚠ Uyarı</span>{% else %}<span class="text-emerald-700">✓ Hazır</span>{% endif %}</td>
       <td class="p-3 text-xs">{{ o.durum }}</td>
     </tr>
-    {% else %}<tr><td colspan="8" class="p-10 text-center text-slate-500">Bu listede sipariş yok.</td></tr>{% endfor %}
+    {% else %}<tr><td colspan="9" class="p-10 text-center text-slate-500">Bu listede sipariş yok.</td></tr>{% endfor %}
     </tbody>
   </table>
 </div>

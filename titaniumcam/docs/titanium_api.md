@@ -194,7 +194,7 @@ seçimi de aynı listeden gelir (`material` metni iki yerde birebir aynıdır).
 - **Kimlik kalıcıdır:** `S-<n>` / `B-<n>` satırın veritabanı numarasıdır. Satır yerinde güncellenir, silinen numara yeniden verilmez;
   silinip aynı içerikle yeniden yazılan satır eski kimliğini alır.
 - "Müşteriye açık: hayır" satır da yayınlanır (`active` alanı gönderilmez); atölyeden kalkması için satır silinir.
-- `price_m2` yalnız fiyat girildiyse, `price_m` yalnız sıfırdan büyükse, `glue_m` yalnız girildiyse gönderilir (gönderilmeyen alan
+- `price_m2` yalnız fiyat girildiyse (m² fiyatı boş ama levha fiyatı doluysa levha fiyatının m² karşılığı), `price_m` yalnız sıfırdan büyükse, `glue_m` yalnız girildiyse gönderilir (gönderilmeyen alan
   atölyede olduğu gibi kalır). Bantta `description`, `thickness_mm`, `height_mm`, `color` her zaman gönderilir.
 - Hız sınırı: istasyon başına dakikada 10 istek (aşılırsa 429 JSON). Tek depo vardır; bütün istasyonlar aynı listeyi alır.
 - Aynı liste yönetici sayfasından CSV olarak da iner (*CSV indir*; TitaniumCam → Levhalar ve bantlar → İçe al biçimi).

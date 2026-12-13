@@ -115,11 +115,58 @@ def _denetle(v, acik):
         d["hata"].insert(0, ust_hata)
         d["bozuk"] = True
     bas, son = paylar()
+    d["hesap"] = _hesap(d["satirlar"], acik)
     return ust, d, EB.ozet(d["satirlar"], bas, son)
 
 
-def _cevap(ust, d, oz, **ek):
-    return {"sorunlar": d["sorunlar"], "hata": d["hata"], "bozuk": d["bozuk"], "uyarili": d["uyarili"], "ozet": oz, **ek}
+def _hesap(liste, acik=False):
+    """Plaka hesabı (tahmini levha sayısı ve fiyat). Testere ve kenar payı Yönetici → Levha ve bantlar ayarındandır."""
+    from routers.kesim import kesim_ayar
+    ka, (bas, son) = kesim_ayar(), paylar()
+    return EB.fiyat_hesapla(liste, malzemeler(acik), bantlar(acik), bas, son, ka["testere"], ka["kenar"])
+
+
+def fiyat_goster():
+    from routers.kabin import fiyat_ayar
+    return bool(fiyat_ayar()["goster"])
+
+
+def _fiyat_ozet(hesap, yonetici):
+    """Formun alt çubuğundaki tahmin: malzeme başına plaka; tutar müşteriye yalnız "fiyat göster" açıksa gider."""
+    s = EB.fiyat_sonuc(hesap)
+    return {"plaka": s["plaka"], "eksik": s["eksik"], "tutar": s["tutar"] if yonetici or fiyat_goster() else None,
+            "gruplar": [{"malzeme": g["malzeme"], "kalinlik": g["kalinlik"], "levha": g["levha"], "plaka": g["plaka"], "sigmayan": g["sigmayan"]}
+                        for g in s["gruplar"]]}
+
+
+def _cevap(ust, d, oz, yonetici=False, **ek):
+    return {"sorunlar": d["sorunlar"], "hata": d["hata"], "bozuk": d["bozuk"], "uyarili": d["uyarili"], "ozet": oz,
+            "fiyat": _fiyat_ozet(d.get("hesap"), yonetici), **ek}
+
+
+def _elle(o):
+    try:
+        e = json.loads(o["elle_json"] or "{}")
+    except ValueError:
+        e = {}
+    return e if isinstance(e, dict) else {}
+
+
+def fiyat_yaz(oid, yeniden=True):
+    """Siparişin plaka hesabını saklar ve son tutarı yazar. yeniden=False: saklı hesap varsa o kullanılır (yalnız elle düzeltme
+    uygulanır). Döner: fiyat_sonuc sözlüğü."""
+    o = db.one("SELECT * FROM cutting_orders WHERE id=?", (oid,))
+    hesap = None
+    if not yeniden and o["fiyat_json"]:
+        try:
+            hesap = json.loads(o["fiyat_json"])
+        except ValueError:
+            hesap = None
+    if hesap is None:
+        hesap = _hesap(satirlar(oid))
+    s = EB.fiyat_sonuc(hesap, _elle(o))
+    db.execute("UPDATE cutting_orders SET fiyat_json=?, tutar=? WHERE id=?", (json.dumps(hesap, ensure_ascii=False), s["tutar"], oid))
+    return s
 
 
 async def _govde(request):
@@ -173,8 +220,8 @@ def _musteri(request):
     return current_customer(request)
 
 
-def _giris():
-    return RedirectResponse("/magaza/giris?next=/magaza/ebat", status_code=303)
+def _giris(nereye="/magaza/ebat"):
+    return RedirectResponse("/magaza/giris?next=" + nereye, status_code=303)
 
 
 def _benim(cust, oid):
@@ -194,7 +241,7 @@ async def m_liste(request: Request):
         o["durum"] = _musteri_durum(o)
         if o["status"] == "taslak":
             o["satir"] = len(_ham(o))
-    return templates.TemplateResponse(request, "ebat_liste.html", _ctx(request, cust, siparisler=rows, acik=bool(malzemeler(True)),
+    return templates.TemplateResponse(request, "ebat_liste.html", _ctx(request, cust, siparisler=rows, acik=bool(malzemeler(True)), fiyat_goster=fiyat_goster(),
                                                                       mesaj=request.query_params.get("mesaj", "")[:200]))
 
 
@@ -210,16 +257,18 @@ async def m_sablon(request: Request):
 async def m_form(request: Request, oid: int = 0):
     from routers.magaza import _ctx
     cust = _musteri(request)
-    if not cust:
+    if not cust and oid:
         return _giris()
     o = _benim(cust, oid) if oid else {"id": 0, "status": "taslak", "project": "", "note": "", "material": "", "thickness_mm": None,
-                                       "taslak_json": "", "order_no": "", "claimed_by": "", "claimed_at": "", "production_status": "", "red_notu": ""}
+                                       "taslak_json": "", "order_no": "", "claimed_by": "", "claimed_at": "", "production_status": "", "red_notu": "",
+                                       "tutar": None}
     if not o:
         return RedirectResponse("/magaza/ebat", status_code=303)
     duzenlenir = o["status"] == "taslak"
     bas, son = paylar()
     return templates.TemplateResponse(request, "ebat_form.html", _ctx(
         request, cust, o=o, duzenlenir=duzenlenir, durum=_musteri_durum(o), taban="magaza_base.html", yonetici=False,
+        tutar=o.get("tutar") if fiyat_goster() and o["status"] not in ("taslak", "iptal") else None,
         veri={"id": o["id"], "project": o["project"], "note": o["note"], "material": o["material"],
               "thickness_mm": EB.bicim(o["thickness_mm"]) if o["thickness_mm"] else None, "lines": _ham(o),
               "tanim": _tanim_json(True), "duzenlenir": duzenlenir, "bas": bas, "son": son, "satir_en_cok": EB.SATIR_EN_COK,
@@ -229,9 +278,7 @@ async def m_form(request: Request, oid: int = 0):
 
 @router.post("/magaza/ebat/denetle")
 async def m_denetle(request: Request):
-    if not _musteri(request):
-        return JSONResponse({"hata": "Giriş yapın"}, status_code=401)
-    v = await _govde(request)
+    v = await _govde(request)                                 # misafir de denetletebilir (kayıt ve gönderim giriş ister)
     if v is None:
         return JSONResponse({"hata": "Geçersiz istek"}, status_code=400)
     return _cevap(*_denetle(v, True))
@@ -335,6 +382,7 @@ async def m_gonder(request: Request):
         return JSONResponse({"hata_metni": hata}, status_code=400)
     _satir_yaz(oid, d["satirlar"])
     db.execute("UPDATE cutting_orders SET status='bekliyor', taslak_json='', updated_at=datetime('now','localtime') WHERE id=?", (oid,))
+    fiyat_yaz(oid)
     return {"ok": True, "id": oid, "url": "/magaza/ebat"}
 
 
@@ -395,6 +443,7 @@ def ekstradan_siparis(cust, ekstralar):
         no = f"EB{100000 + oid}"
         db.execute("UPDATE cutting_orders SET order_no=? WHERE id=?", (no, oid))
         _satir_yaz(oid, liste)
+        fiyat_yaz(oid)
         db.execute("DELETE FROM ekstra_parca WHERE musteri=? AND order_id=0 AND proje=?", (cust["username"], proje))
         _log(oid, "", "olcuye-kesim", "sepetteki projeden")
         out.append(no)
@@ -494,6 +543,9 @@ async def y_tanim_kaydet(request: Request):
         kal, boy, en = EB.sayi(al("m_kal", i)), EB.sayi(al("m_boy", i)), EB.sayi(al("m_en", i))
         stok, stok_hata = _stok(al("m_stok", i))
         fiyat, fiyat_iyi = _istege_bagli(al("m_fiyat", i))
+        levha_f, levha_iyi = _istege_bagli(al("m_levha", i))
+        kesim_u, kesim_iyi = _istege_bagli(al("m_kesim", i))
+        fiyat_iyi = fiyat_iyi and levha_iyi and kesim_iyi
         if not EB.ad_gecerli(ad):
             hatalar.append(f"Malzeme adı geçersiz: {ad} — ( ) {{ }} % ; ve baştaki = + @ kullanılamaz")
         elif kal is None or not (0 < kal <= EB.LEVHA_KALINLIK_EN_COK):
@@ -503,13 +555,13 @@ async def y_tanim_kaydet(request: Request):
         elif stok_hata:
             hatalar.append(f"{ad}: {stok_hata}")
         elif not fiyat_iyi:
-            hatalar.append(f"{ad}: m² fiyatı sayı olmalı")
+            hatalar.append(f"{ad}: m² fiyatı, levha fiyatı ve kesim ücreti sayı olmalı")
         elif any(x["ad"].casefold() == ad.casefold() and abs(x["kalinlik"] - kal) <= EB.KAL_TOL
                  and abs(x["boy"] - boy) < 0.5 and abs(x["en"] - en) < 0.5 for x in mal):
             hatalar.append(f"{ad} {kal:g} ({boy:g} × {en:g}) listede iki kez var")
         else:
             mal.append({"id": kimlik("m_id", i), "ad": ad, "kalinlik": kal, "boy": boy, "en": en, "stok": stok, "fiyat": fiyat,
-                        "suyuna": 1 if al("m_suyuna", i) == "1" else 0, "acik": 0 if al("m_acik", i) == "0" else 1})
+                        "levha_fiyat": levha_f, "kesim": kesim_u, "suyuna": 1 if al("m_suyuna", i) == "1" else 0, "acik": 0 if al("m_acik", i) == "0" else 1})
     for i, kod in enumerate(f.getlist("b_kod")):
         if not str(kod).strip():
             continue
@@ -538,13 +590,13 @@ async def y_tanim_kaydet(request: Request):
                           lambda e: olcu(e["ad"], e["kalinlik"], e["levha_boy"], e["levha_en"])):
         db.execute("DELETE FROM cutting_materials WHERE id=?", (i,))
     for i, m in enumerate(mal):
-        deger = (m["ad"], m["kalinlik"], m["boy"], m["en"], m["suyuna"], m["acik"], i, m["stok"], m["fiyat"])
+        deger = (m["ad"], m["kalinlik"], m["boy"], m["en"], m["suyuna"], m["acik"], i, m["stok"], m["fiyat"], m["levha_fiyat"], m["kesim"])
         if m["id"]:
-            db.execute("UPDATE cutting_materials SET ad=?, kalinlik=?, levha_boy=?, levha_en=?, suyuna=?, acik=?, sira=?, stok=?, fiyat_m2=? "
-                       "WHERE id=?", deger + (m["id"],))
+            db.execute("UPDATE cutting_materials SET ad=?, kalinlik=?, levha_boy=?, levha_en=?, suyuna=?, acik=?, sira=?, stok=?, fiyat_m2=?, "
+                       "fiyat_levha=?, kesim_ucreti=? WHERE id=?", deger + (m["id"],))
         else:
-            db.execute("INSERT INTO cutting_materials (ad, kalinlik, levha_boy, levha_en, suyuna, acik, sira, stok, fiyat_m2) "
-                       "VALUES (?,?,?,?,?,?,?,?,?)", deger)
+            db.execute("INSERT INTO cutting_materials (ad, kalinlik, levha_boy, levha_en, suyuna, acik, sira, stok, fiyat_m2, fiyat_levha, kesim_ucreti) "
+                       "VALUES (?,?,?,?,?,?,?,?,?,?,?)", deger)
     eski_bant = {b["id"]: b for b in bantlar()}
     for i in _kimlik_esle(bnt, eski_bant, lambda y: y["kod"], lambda e: e["kod"]):
         db.execute("DELETE FROM cutting_edge_bands WHERE id=?", (i,))
@@ -617,7 +669,7 @@ async def y_siparis(request: Request, oid: int, mesaj: str = "", hata: str = "")
     gruplar = sorted({(s["material"], EB.bicim(s["thickness_mm"])) for s in satirlar(oid)})
     return templates.TemplateResponse(request, "ebat_form.html", {
         "request": request, "o": o, "duzenlenir": o["status"] != "iptal", "durum": _durum_yazi(o), "taban": "base.html", "yonetici": True,
-        "bozuk": d["bozuk"], "gruplar": gruplar, "mesaj": mesaj[:200], "hata": hata[:200],
+        "bozuk": d["bozuk"], "gruplar": gruplar, "mesaj": mesaj[:200], "hata": hata[:200], "fiyat": fiyat_yaz(oid, yeniden=False),
         "gunluk": db.query("SELECT * FROM cutting_order_log WHERE order_id=? ORDER BY id DESC LIMIT 30", (oid,)),
         "veri": {"id": o["id"], "project": o["project"], "note": o["note"], "material": o["material"],
                  "thickness_mm": EB.bicim(o["thickness_mm"]) if o["thickness_mm"] else None, "lines": _ham(o),
@@ -632,7 +684,7 @@ async def y_denetle(request: Request):
     v = await _govde(request)
     if v is None:
         return JSONResponse({"hata": "Geçersiz istek"}, status_code=400)
-    return _cevap(*_denetle(v, False))
+    return _cevap(*_denetle(v, False), yonetici=True)
 
 
 @router.post("/titaniumcam/ebat/{oid:int}/kaydet")
@@ -647,15 +699,49 @@ async def y_kaydet(request: Request, oid: int):
         return JSONResponse({"hata_metni": "Geçersiz istek"}, status_code=400)
     ust, d, oz = _denetle(v, False)
     if d["bozuk"]:
-        return JSONResponse(_cevap(ust, d, oz, hata_metni="Hatalı satırlar düzeltilmeden kaydedilemez"), status_code=400)
+        return JSONResponse(_cevap(ust, d, oz, yonetici=True, hata_metni="Hatalı satırlar düzeltilmeden kaydedilemez"), status_code=400)
     _satir_yaz(oid, d["satirlar"])
     onay_kalkti = o["status"] == "onayli" and not o["claimed_by"]
-    db.execute("UPDATE cutting_orders SET project=?, note=?, material=?, thickness_mm=?, updated_at=datetime('now','localtime')"
+    elle_vardi = bool(_elle(o))
+    db.execute("UPDATE cutting_orders SET project=?, note=?, material=?, thickness_mm=?, elle_json='', updated_at=datetime('now','localtime')"
                + (", status='bekliyor', approved_at=''" if onay_kalkti else "") + " WHERE id=?",
                (ust["project"], ust["note"], ust["material"], ust["thickness_mm"], oid))
+    fiyat_yaz(oid)                                            # satırlar değişti: plaka hesabı yenilenir, elle düzeltme sıfırlanır
     _log(oid, "", "duzenle", "onay kalktı" if onay_kalkti else ("alınmış sipariş değişti" if o["claimed_by"] else ""), request)
     return {"ok": True, "id": oid, "url": f"/titaniumcam/ebat/{oid}?mesaj=" + quote(
-        "Kaydedildi. Onay kalktı: yeniden onaylayın." if onay_kalkti else "Kaydedildi")}
+        ("Kaydedildi. Onay kalktı: yeniden onaylayın." if onay_kalkti else "Kaydedildi")
+        + (" Elle fiyat düzeltmesi sıfırlandı." if elle_vardi else ""))}
+
+
+@router.post("/titaniumcam/ebat/{oid:int}/fiyat")
+async def y_fiyat(request: Request, oid: int):
+    """Elle müdahale: malzeme başına plaka adedi ve / veya son tutar. Boş bırakılan alan hesaplanan değerde kalır.
+    islem=yeniden: bugünkü fiyatlarla yeniden hesapla · islem=sifirla: elle düzeltmeyi kaldır."""
+    o = db.one("SELECT * FROM cutting_orders WHERE id=? AND status<>'taslak'", (oid,))
+    if not o:
+        return _y_don(hata="Sipariş bulunamadı")
+    f = await request.form()
+    islem = str(f.get("islem") or "kaydet")
+    elle, hatalar = {}, []
+    if islem != "sifirla":
+        plaka = {}
+        for anahtar, v in zip(f.getlist("anahtar"), f.getlist("plaka")):
+            if str(v).strip():
+                n = EB.sayi(v)
+                if n is None or n != int(n) or not (0 <= n <= 100000):
+                    hatalar.append(f"{str(anahtar).replace('|', ' ')}: plaka adedi tam sayı olmalı")
+                else:
+                    plaka[str(anahtar)[:120]] = int(n)
+        tutar, iyi = _istege_bagli(f.get("tutar"))
+        if not iyi:
+            hatalar.append("Tutar sayı olmalı")
+        if hatalar:
+            return _y_don(oid, hata=" · ".join(hatalar)[:180])
+        elle = {**({"plaka": plaka} if plaka else {}), **({"tutar": round(tutar, 2)} if tutar is not None else {})}
+    db.execute("UPDATE cutting_orders SET elle_json=? WHERE id=?", (json.dumps(elle, ensure_ascii=False) if elle else "", oid))
+    s = fiyat_yaz(oid, yeniden=islem == "yeniden")
+    _log(oid, "", "fiyat", ("elle: " + json.dumps(elle, ensure_ascii=False)) if elle else islem, request)
+    return _y_don(oid, "Fiyat kaydedildi" + ("" if s["tutar"] is not None else ": tutar hesaplanamıyor (fiyatı girilmemiş levha ya da sığmayan parça var)"))
 
 
 @router.post("/titaniumcam/ebat/{oid:int}/{islem}")
@@ -841,6 +927,8 @@ def stok_json():
                  "stock": None if m["stok"] is None else max(0, int(m["stok"])), "grain": bool(m["suyuna"])}
             if m["fiyat_m2"] is not None:
                 s["price_m2"] = EB.bicim(m["fiyat_m2"])
+            elif m["fiyat_levha"] is not None:                # yalnız levha fiyatı girilmiş: m² karşılığı gönderilir
+                s["price_m2"] = round(float(m["fiyat_levha"]) / (float(m["levha_boy"]) * float(m["levha_en"]) / 1e6), 2)
             out["sheets"].append(s)
     if y["bant"]:
         out["edge_bands"] = []

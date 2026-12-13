@@ -653,3 +653,83 @@ def test_liste_indir_yukle(o):
     assert not d["bozuk"], d["sorunlar"]
     assert EB.liste_oku(b"a;b\r\n1;2\r\n")[1] and EB.liste_oku(b"\x00\x01\x02")[1]
     assert o["TC"](o["app"]).post("/magaza/ebat/indir", json=E1001).status_code == 401
+
+
+def test_plaka_fiyati(o):
+    """Plaka hesabı: levha sayısı × (levha fiyatı + kesim ücreti) + bant metresi; yönetici elle düzeltir."""
+    import ebat as EB
+    from routers import ebat as RE
+    from routers.kabin import _ayar_yaz
+    db = o["db"]
+    L = [("Beyaz", 18, 2800, 2070, "", 0, ""), ("Beyaz", 8, 2800, 2070, "", 0, ""), ("Meşe", 18, 2800, 2070, "", 1, 300), ("Antrasit", 18, 3660, 1830, "", 0, "")]
+    B = [("0.4", "", "", "", "", "", ""), ("0.8", "", "", "", "", 5, ""), ("1", "", "", "", "", "", ""), ("2", "", "", "", "", "", ""), ("PVC-1", "", "", "", "", "", "")]
+    assert "mesaj=" in _tanim_yaz(o, L, B, m_levha=["1500", "", "", ""], m_kesim=["200", "", "", ""])
+    m = {(x["ad"], x["kalinlik"]): x for x in RE.malzemeler()}
+    assert EB.levha_fiyati(m[("Beyaz", 18.0)]) == 1500 and EB.levha_fiyati(m[("Meşe", 18.0)]) == 1738.8 and EB.levha_fiyati(m[("Beyaz", 8.0)]) is None
+    # stok ucu: yalnız levha fiyatı girilmişse m² karşılığı gider
+    assert "mesaj=" in _tanim_yaz(o, [x + (i,) for x, i in zip(L, [r["id"] for r in RE.malzemeler()])], B, m_levha=["1500", "", "", ""],
+                                  m_kesim=["200", "", "", ""], yayin_levha="1")
+    sh = {(s["material"], s["thickness_mm"]): s for s in _stok(o, _anahtar(o)).json()["sheets"]}
+    assert sh[("Beyaz", 18)]["price_m2"] == 258.8 and sh[("Meşe", 18)]["price_m2"] == 300 and "price_m2" not in sh[("Beyaz", 8)]
+
+    govde = {**E1001, "lines": E1001["lines"][:3]}                              # Beyaz 18 + Meşe 18 (arkalık yok)
+    _ayar_yaz("fiyat", {"kar": 0, "goster": False})
+    f = o["musteri"].post("/magaza/ebat/denetle", json=govde).json()["fiyat"]
+    assert [(g["malzeme"], g["plaka"]) for g in f["gruplar"]] == [("Beyaz", 1), ("Meşe", 1)] and f["plaka"] == 2 and f["tutar"] is None
+    _ayar_yaz("fiyat", {"kar": 0, "goster": True})
+    f = o["musteri"].post("/magaza/ebat/denetle", json=govde).json()["fiyat"]
+    oz = o["musteri"].post("/magaza/ebat/denetle", json=govde).json()["ozet"]
+    m08 = next(b["metre"] for b in oz["bant"] if b["kod"] == "0.8")
+    beklenen = round(1 * (1500 + 200) + 1 * 1738.8 + m08 * 5, 2)
+    assert f["tutar"] == beklenen and m08 > 0
+    # fiyatı olmayan levha (Beyaz 8) varsa tutar gösterilmez, plaka yine görünür
+    f = o["musteri"].post("/magaza/ebat/denetle", json=E1001).json()["fiyat"]
+    assert f["tutar"] is None and f["eksik"] and len(f["gruplar"]) == 3
+    # misafir formu açar ve denetletir; kayıt giriş ister
+    c = o["TC"](o["app"])
+    assert c.get("/magaza/ebat/yeni").status_code == 200 and c.post("/magaza/ebat/denetle", json=govde).json()["fiyat"]["plaka"] == 2
+    assert c.post("/magaza/ebat/kaydet", json=govde).status_code == 401 and c.post("/magaza/ebat/gonder", json=govde).status_code == 401
+    assert 'href="/magaza/ebat/yeni"' in c.get("/").text
+
+    # sipariş: tutar saklanır; müşteri listede görür
+    oid = _gonder(o, govde)
+    assert db.one("SELECT tutar FROM cutting_orders WHERE id=?", (oid,))["tutar"] == beklenen
+    assert "Tutar:" in o["musteri"].get(f"/magaza/ebat/{oid}").text and "₺" in o["musteri"].get("/magaza/ebat").text
+    sayfa = o["admin"].get(f"/titaniumcam/ebat/{oid}").text
+    assert "Fiyat · plaka hesabı" in sayfa and 'value="Beyaz|18"' in sayfa
+    fy = lambda **k: o["admin"].post(f"/titaniumcam/ebat/{oid}/fiyat", data=k, follow_redirects=False).headers["location"]  # noqa: E731
+    tutar = lambda: db.one("SELECT tutar FROM cutting_orders WHERE id=?", (oid,))["tutar"]  # noqa: E731
+    # elle: Beyaz 3 plaka (gerçek optimizasyon öyle çıktı) → +2 × (1500 + 200)
+    assert "mesaj=" in fy(anahtar=["Beyaz|18", "Meşe|18"], plaka=["3", ""], tutar="", islem="kaydet")
+    assert tutar() == round(beklenen + 2 * 1700, 2)
+    assert "bg-amber-50" in o["admin"].get(f"/titaniumcam/ebat/{oid}").text
+    # elle tutar her şeyin üstündedir
+    assert "mesaj=" in fy(anahtar=["Beyaz|18", "Meşe|18"], plaka=["3", ""], tutar="6.000,50".replace(".", ""), islem="kaydet") and tutar() == 6000.5
+    assert "hata=" in fy(anahtar=["Beyaz|18"], plaka=["2,5"], tutar="", islem="kaydet") and "hata=" in fy(anahtar=[], plaka=[], tutar="abc", islem="kaydet")
+    assert tutar() == 6000.5
+    assert "mesaj=" in fy(islem="sifirla") and tutar() == beklenen
+    # fiyat listesi değişse de siparişin tutarı "Yeniden hesapla"ya kadar aynı kalır
+    idler = [r["id"] for r in RE.malzemeler()]
+    assert "mesaj=" in _tanim_yaz(o, [x + (i,) for x, i in zip(L, idler)], B, m_levha=["2000", "", "", ""], m_kesim=["200", "", "", ""])
+    assert "mesaj=" in fy(anahtar=["Beyaz|18", "Meşe|18"], plaka=["", ""], tutar="", islem="kaydet") and tutar() == beklenen
+    assert "mesaj=" in fy(anahtar=["Beyaz|18", "Meşe|18"], plaka=["", ""], tutar="", islem="yeniden") and tutar() == round(beklenen + 500, 2)
+    # yönetici satırları değiştirirse hesap yenilenir ve elle düzeltme sıfırlanır
+    assert "mesaj=" in fy(anahtar=["Beyaz|18", "Meşe|18"], plaka=["5", ""], tutar="", islem="kaydet")
+    r = o["admin"].post(f"/titaniumcam/ebat/{oid}/kaydet", json={**govde, "lines": govde["lines"][:2]})
+    from urllib.parse import unquote
+    assert r.status_code == 200 and "sıfırlandı" in unquote(r.json()["url"])
+    assert tutar() == round(1 * (2000 + 200) + m08 * 5, 2) and not db.one("SELECT elle_json e FROM cutting_orders WHERE id=?", (oid,))["e"]
+    # sığmayan parça: tutar hesaplanmaz, yönetici elle girer
+    assert o["admin"].post(f"/titaniumcam/ebat/{oid}/kaydet", json={**govde, "lines": [{**PANO, "length_mm": 3000, "width_mm": 2500}]}).status_code == 200
+    assert tutar() is None and "sığmıyor" in o["admin"].get(f"/titaniumcam/ebat/{oid}").text
+    assert "mesaj=" in fy(anahtar=["Beyaz|18"], plaka=[""], tutar="4500", islem="kaydet") and tutar() == 4500
+    # TitaniumCam'e giden siparişte fiyat alanı yok
+    assert o["admin"].post(f"/titaniumcam/ebat/{oid}/kaydet", json=govde).status_code == 200
+    assert "mesaj=" in o["admin"].post(f"/titaniumcam/ebat/{oid}/onayla", follow_redirects=False).headers["location"]
+    hv = _havuz(o, _anahtar(o))
+    assert set(hv.json()["orders"][0]) == {"id", "order_no", "customer", "project", "approved_at", "note", "material", "thickness_mm", "lines"}
+    assert "tutar" not in hv.text and "price" not in hv.text
+    _temizle(o)
+    _ayar_yaz("fiyat", {"kar": 0, "goster": False})
+    assert "mesaj=" in _tanim_yaz(o, [(x[0], x[1], x[2], x[3], "", x[4], "") for x in LEVHALAR], [(b, "", "", "", "", "", "") for b in BANTLAR],
+                                  yayin_levha="0", yayin_bant="0")

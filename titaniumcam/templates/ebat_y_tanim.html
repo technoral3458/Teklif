@@ -21,7 +21,10 @@
   <section class="bg-white rounded-xl border border-slate-200">
     <div class="px-5 py-4 border-b border-slate-200 flex flex-wrap items-start gap-3"><div class="flex-1 min-w-[16rem]"><h2 class="font-semibold text-base">Levhalar</h2>
       <p class="text-xs text-slate-500 mt-0.5">Her kalınlık ve her levha ölçüsü ayrı satırdır (Beyaz 8, Beyaz 18; Beyaz 18 2800×2070 ve 3660×1830). Adda ( ) { } % ; ve baştaki = + @ kullanılamaz.
-        Suyuna: desenli levha, parça döndürülmez. <b>Stok:</b> depodaki tam levha adedi; boş = sınırsız. Fiyat boşsa atölyedeki fiyat kalır.</p></div>
+        Suyuna: desenli levha, parça döndürülmez. <b>Stok:</b> depodaki tam levha adedi; boş = sınırsız.<br>
+        <b>Fiyat (plaka hesabı):</b> kesim siparişinin tutarı = gereken levha sayısı × (levha fiyatı + kesim ücreti) + bant metresi × bant metre fiyatı.
+        Levha fiyatı boşsa m² fiyatı × levha alanı alınır; ikisi de boşsa tutar hesaplanmaz. Girdiğiniz fiyatlar satış fiyatıdır, üstüne kâr eklenmez.
+        Atölyeye (TitaniumCam) yalnız m² fiyatı gider; boşsa levha fiyatının m² karşılığı gönderilir.</p></div>
       <div class="flex flex-wrap items-center gap-2 text-xs">
         <a href="/titaniumcam/ebat/tanim/levhalar.csv" class="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:border-emerald-500" title="TitaniumCam → Levhalar ve bantlar → İçe al ile de yüklenir">CSV indir</a>
         <label class="rounded-lg border border-slate-200 px-3 py-1.5 font-medium hover:border-emerald-500 cursor-pointer" title="İndirdiğiniz ya da TitaniumCam'den dışa aktardığınız CSV">CSV yükle
@@ -31,7 +34,7 @@
       </div></div>
     <div data-csv-mesaj="mal" class="hidden mx-5 mt-4 rounded-lg border px-4 py-2.5 text-sm"></div>
     <div class="px-5 py-4 overflow-x-auto">
-      <table class="w-full min-w-[860px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5">Malzeme adı</th><th class="text-left pb-1.5 w-20">Kalınlık</th><th class="text-left pb-1.5 w-24">Levha boy</th><th class="text-left pb-1.5 w-24">Levha en</th><th class="text-left pb-1.5 w-24">Stok (adet)</th><th class="text-left pb-1.5 w-24">m² fiyatı</th><th class="text-left pb-1.5 w-24">Suyuna</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
+      <table class="w-full min-w-[1060px]"><thead class="text-xs text-slate-500"><tr><th class="text-left pb-1.5">Malzeme adı</th><th class="text-left pb-1.5 w-20">Kalınlık</th><th class="text-left pb-1.5 w-24">Levha boy</th><th class="text-left pb-1.5 w-24">Levha en</th><th class="text-left pb-1.5 w-24">Stok (adet)</th><th class="text-left pb-1.5 w-24">m² fiyatı</th><th class="text-left pb-1.5 w-24">Levha fiyatı</th><th class="text-left pb-1.5 w-24">Kesim ücreti</th><th class="text-left pb-1.5 w-24">Suyuna</th><th class="text-left pb-1.5 w-28">Müşteriye açık</th></tr></thead>
         <tbody id="mal">
         {% for m in malzemeler + [None, None, None] %}
         <tr><td class="pr-2 pb-2"><input type="hidden" name="m_id" value="{{ m.id if m else '' }}"><input name="m_ad" value="{{ m.ad if m else '' }}" maxlength="80" class="w-full px-3 py-2" placeholder="ör. Beyaz"></td>
@@ -40,6 +43,8 @@
           <td class="pr-2 pb-2"><input name="m_en" value="{{ '%g'|format(m.levha_en) if m else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" placeholder="2070"></td>
           <td class="pr-2 pb-2"><input name="m_stok" value="{{ m.stok if m and m.stok is not none else '' }}" inputmode="numeric" class="w-full px-3 py-2 text-right{% if m and m.stok == 0 %} text-red-600 font-semibold{% endif %}" placeholder="sınırsız"></td>
           <td class="pr-2 pb-2"><input name="m_fiyat" value="{{ '%g'|format(m.fiyat_m2) if m and m.fiyat_m2 is not none else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right"></td>
+          <td class="pr-2 pb-2"><input name="m_levha" value="{{ '%g'|format(m.fiyat_levha) if m and m.fiyat_levha is not none else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" title="Bir levhanın satış fiyatı"></td>
+          <td class="pr-2 pb-2"><input name="m_kesim" value="{{ '%g'|format(m.kesim_ucreti) if m and m.kesim_ucreti is not none else '' }}" inputmode="decimal" class="w-full px-3 py-2 text-right" title="Levha başına kesim ücreti"></td>
           <td class="pr-2 pb-2">{{ sec('m_suyuna', m.suyuna if m else 0) }}</td><td class="pb-2">{{ sec('m_acik', m.acik if m else 1) }}</td></tr>
         {% endfor %}
         </tbody></table>

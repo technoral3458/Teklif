@@ -2,12 +2,14 @@
 {% block title %}{{ o.order_no or 'Yeni kesim siparişi' }} — Ebatlama{% endblock %}
 {% block content %}
 <div class="{% if not yonetici %}max-w-6xl mx-auto px-3 sm:px-6 py-6{% endif %} text-sm" id="ebat">
-  <a href="{{ '/titaniumcam/ebat' if yonetici else '/magaza/ebat' }}" class="text-emerald-700 text-sm font-medium hover:underline">← Kesim siparişleri</a>
+  <a href="{{ '/titaniumcam/ebat' if yonetici else '/magaza/ebat' }}" class="text-emerald-700 text-sm font-medium hover:underline">← {{ 'Kesim siparişleri' if yonetici else 'Kesim siparişlerim' }}</a>
   <div class="flex flex-wrap items-end justify-between gap-3 mt-1 mb-4">
     <div>
       <h1 class="text-2xl font-bold text-slate-900">{{ o.order_no or 'Yeni kesim siparişi' }}</h1>
       {% if yonetici %}<p class="text-slate-500 mt-0.5">{{ o.customer }} <span class="text-slate-400">· {{ o.musteri }}</span></p>
-      {% else %}<p class="text-slate-500 mt-0.5">Parçaları girin; siparişiniz onaylandıktan sonra atölyede kesilir.</p>{% endif %}
+      {% else %}<p class="text-slate-500 mt-0.5">Parçaları girin; siparişiniz onaylandıktan sonra atölyede kesilir.
+        {% if duzenlenir %}<a href="/magaza/parca" class="text-emerald-700 font-medium hover:underline whitespace-nowrap">Renk kartelasıyla hızlı giriş →</a>{% endif %}</p>
+      {% if tutar is not none %}<p class="mt-1 font-bold text-slate-900">Tutar: {{ '{:,.2f}'.format(tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺</p>{% endif %}{% endif %}
     </div>
     <span class="rounded-full px-3 py-1 text-xs font-semibold {% if o.status == 'iptal' %}bg-red-50 text-red-700{% elif o.status == 'onayli' %}bg-emerald-50 text-emerald-800{% elif o.status == 'bekliyor' %}bg-amber-50 text-amber-800{% else %}bg-slate-100 text-slate-700{% endif %}">{{ durum }}</span>
   </div>
@@ -39,6 +41,53 @@
     {% if o.status == 'onayli' and not o.claimed_by %}<p class="w-full text-xs text-slate-500">Onaylı sipariş değiştirilirse onay kalkar ve yeniden onaylanana kadar atölye alamaz.</p>{% endif %}
   </div>
   {% endif %}
+  {% if yonetici and fiyat %}
+  <form method="post" action="/titaniumcam/ebat/{{ o.id }}/fiyat" class="bg-white rounded-xl border border-slate-200 mb-4" id="fiyatKart">
+    <div class="px-4 py-3 border-b border-slate-100 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h2 class="font-semibold text-base text-slate-900">Fiyat · plaka hesabı</h2>
+      <span class="text-xs text-slate-500">Levha sayısı tahmindir; TitaniumCam'in gerçek optimizasyonu farklı çıkarsa plaka adedini ya da tutarı elle düzeltin.</span>
+    </div>
+    <div class="overflow-x-auto"><table class="w-full text-sm">
+      <thead class="text-xs text-slate-500 bg-slate-50"><tr><th class="p-2 pl-4 text-left">Malzeme</th><th class="p-2 text-left">Levha</th><th class="p-2 text-right">Hesaplanan plaka</th>
+        <th class="p-2 text-right w-28">Plaka (elle)</th><th class="p-2 text-right">Levha fiyatı</th><th class="p-2 text-right">Kesim ücreti</th><th class="p-2 pr-4 text-right">Tutar</th></tr></thead>
+      <tbody>
+      {% for g in fiyat.gruplar %}
+      <tr class="border-t border-slate-100">
+        <td class="p-2 pl-4 font-medium">{{ g.malzeme }} {{ '%g'|format(g.kalinlik) }} mm<input type="hidden" name="anahtar" value="{{ g.anahtar }}">
+          {% if g.sigmayan %}<div class="text-xs text-amber-700">{{ g.sigmayan }} parça levhaya sığmıyor: plaka sayısına katılmadı</div>{% endif %}
+          {% if g.sinir %}<div class="text-xs text-amber-700">Parça sayısı tahmin sınırını aşıyor</div>{% endif %}</td>
+        <td class="p-2 whitespace-nowrap">{{ g.levha }}</td>
+        <td class="p-2 text-right tabular-nums">{{ g.plaka }} <span class="text-xs text-slate-400">· fire %{{ '%g'|format(g.fire) }}</span></td>
+        <td class="p-2 text-right"><input name="plaka" value="{{ g.plaka_son if g.elle else '' }}" inputmode="numeric" placeholder="{{ g.plaka }}" class="w-20 border border-slate-300 rounded-lg px-2 py-1.5 text-right{% if g.elle %} bg-amber-50 font-semibold{% endif %}" aria-label="{{ g.malzeme }} plaka adedi"></td>
+        <td class="p-2 text-right tabular-nums whitespace-nowrap">{% if g.levha_fiyat is none %}<a href="/titaniumcam/ebat/tanim" class="text-red-700 font-semibold underline">fiyat girilmemiş</a>{% else %}{{ '{:,.2f}'.format(g.levha_fiyat).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺{% endif %}</td>
+        <td class="p-2 text-right tabular-nums whitespace-nowrap">{{ '{:,.2f}'.format(g.kesim).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺</td>
+        <td class="p-2 pr-4 text-right tabular-nums whitespace-nowrap font-medium">{% if g.tutar is none %}—{% else %}{{ '{:,.2f}'.format(g.tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺{% endif %}</td>
+      </tr>
+      {% else %}<tr><td colspan="7" class="p-4 text-slate-500">Hesaplanacak satır yok.</td></tr>
+      {% endfor %}
+      {% for b in fiyat.bantlar %}
+      <tr class="border-t border-slate-100 text-slate-600">
+        <td class="p-2 pl-4" colspan="4">Bant {{ b.kod }} · {{ '%.2f'|format(b.metre)|replace('.', ',') }} m</td>
+        <td class="p-2 text-right tabular-nums whitespace-nowrap" colspan="2">{% if b.fiyat %}{{ '{:,.2f}'.format(b.fiyat).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺ / m{% else %}<span class="text-slate-400">ücretsiz (fiyat girilmemiş)</span>{% endif %}</td>
+        <td class="p-2 pr-4 text-right tabular-nums whitespace-nowrap">{{ '{:,.2f}'.format(b.tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺</td>
+      </tr>
+      {% endfor %}
+      </tbody></table></div>
+    <div class="px-4 py-3 border-t border-slate-100 flex flex-wrap items-center gap-x-5 gap-y-2">
+      <div class="text-xs text-slate-600">{{ fiyat.plaka }} plaka · Levha {{ '{:,.2f}'.format(fiyat.levha_tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺ + Kesim {{ '{:,.2f}'.format(fiyat.kesim_tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺ + Bant {{ '{:,.2f}'.format(fiyat.bant_tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺
+        = <b class="text-slate-900">{{ '{:,.2f}'.format(fiyat.hesaplanan).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺</b>{% if fiyat.eksik %} <span class="text-red-700 font-semibold">(eksik: fiyatı girilmemiş levha ya da sığmayan parça var)</span>{% endif %}</div>
+      <label class="ml-auto flex items-center gap-2 font-medium">Tutar (elle)
+        <input name="tutar" value="{{ '%g'|format(fiyat.elle_tutar) if fiyat.elle_tutar is not none else '' }}" inputmode="decimal" placeholder="{{ '%.2f'|format(fiyat.hesaplanan) }}" class="w-32 border border-slate-300 rounded-lg px-2 py-1.5 text-right{% if fiyat.elle_tutar is not none %} bg-amber-50 font-semibold{% endif %}"></label>
+      <div class="text-base">Sipariş tutarı: <b id="sonTutar" class="text-slate-900">{% if fiyat.tutar is none %}—{% else %}{{ '{:,.2f}'.format(fiyat.tutar).replace(',', ' ').replace('.', ',').replace(' ', '.') }} ₺{% endif %}</b></div>
+      <div class="flex gap-2 basis-full sm:basis-auto">
+        <button name="islem" value="kaydet" class="bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-4 py-2 font-semibold">Fiyatı kaydet</button>
+        <button name="islem" value="yeniden" class="border border-slate-300 bg-white rounded-lg px-3 py-2 font-medium hover:border-emerald-500" title="Malzemeler ve bantlar sayfasındaki bugünkü fiyatlarla yeniden hesapla">Yeniden hesapla</button>
+        {% if fiyat.elle_tutar is not none or fiyat.gruplar|selectattr('elle')|list %}<button name="islem" value="sifirla" class="border border-slate-300 bg-white rounded-lg px-3 py-2 font-medium hover:border-red-400">Elle düzeltmeyi kaldır</button>{% endif %}
+      </div>
+    </div>
+  </form>
+  {% endif %}
+
 
   {# ── üst alanlar ── #}
   <div class="bg-white rounded-xl border border-slate-200 p-4 mb-4 grid sm:grid-cols-3 gap-3">
@@ -133,6 +182,7 @@
     <div class="max-w-6xl mx-auto px-3 sm:px-6 py-3 flex flex-wrap items-center gap-x-5 gap-y-2">
       <div><span id="oSatir" class="font-bold text-base text-slate-900">0</span> satır · <span id="oParca" class="font-bold text-base text-slate-900">0</span> parça · <span id="oM2" class="font-bold text-base text-slate-900">0</span> m²</div>
       <div id="oBant" class="text-xs text-slate-600"></div>
+      <div id="oFiyat" class="text-xs text-slate-600"></div>
       <div id="oDurum" class="text-xs font-semibold"></div>
       {% if duzenlenir %}
       <div class="ml-auto flex gap-2">
@@ -154,6 +204,11 @@
     length_mm: x.length_mm == null ? '' : x.length_mm, width_mm: x.width_mm == null ? '' : x.width_mm, qty: x.qty == null ? '' : x.qty,
     edges: [0, 1, 2, 3].map(i => (x.edges || [])[i] == null ? '' : String(x.edges[i])), grain_locked: x.grain_locked === true ? true : x.grain_locked === false ? false : null, note: x.note || ''}));
   let sorun = [], duzen = -1, kirli = false, id = V.id;
+  if (!id && !L.length) try {                                 // girişten önce (misafirken) yazılmış liste
+    const b = JSON.parse(localStorage.getItem('ebatBekleyen') || 'null');
+    if (b && Array.isArray(b.lines) && b.lines.length) { V.project = b.project || ''; V.note = b.note || ''; V.material = b.material || ''; V.thickness_mm = b.thickness_mm; L = b.lines; kirli = true; }
+    if ({{ 'true' if cust else 'false' }}) localStorage.removeItem('ebatBekleyen');
+  } catch (e) { /* bozuk kayıt yok sayılır */ }
 
   // seçim listeleri
   const secenek = (ek) => (ek || '') + T.malzemeler.map((m, i) => `<option value="${i}">${esc(malAd(m))}</option>`).join('');
@@ -203,7 +258,11 @@
     const z = o.ozet || {satir: 0, parca: 0, m2: 0, bant: []};
     $('#oSatir').textContent = z.satir; $('#oParca').textContent = z.parca; $('#oM2').textContent = z.m2.toLocaleString('tr-TR', {minimumFractionDigits: 2});
     $('#oBant').textContent = z.bant.length ? 'Bant: ' + z.bant.map(b => `${b.kod} → ${b.metre.toLocaleString('tr-TR', {maximumFractionDigits: 3})} m`).join(' · ') : '';
-    const gh = (o.hata || []).filter(h => L.length || h !== 'Satır yok');
+    const f = o.fiyat || {gruplar: []}, para = x => x.toLocaleString('tr-TR', {minimumFractionDigits: 2, maximumFractionDigits: 2}) + ' ₺';
+    $('#oFiyat').innerHTML = !f.gruplar.length ? '' : 'Tahmini: ' + f.gruplar.map(g => `${esc(g.malzeme)} ${g.kalinlik} → <b>${g.plaka}</b> plaka`).join(' · ') +
+      (f.tutar != null ? ` · <b class="text-sm text-slate-900">${para(f.tutar)}</b>` : '');
+    $('#oFiyat').title = 'Levha sayısı tahmindir; kesin sayı ve tutar onayda belirlenir.';
+    const gh = (o.hata || []).filter(h => L.length || h !== 'Satır yok' && (L.length || h.indexOf('Varsayılan') < 0));
     $('#genelHata').textContent = gh.join(' · '); $('#genelHata').classList.toggle('hidden', !gh.length);
     const d = $('#oDurum');
     d.textContent = !L.length ? '' : o.bozuk ? '✕ Hatalı satır var' : o.uyarili ? '⚠ Uyarılı satır var' : '✓ Hazır';
@@ -304,6 +363,11 @@
       dugme.disabled = true;
       try {
         const r = await fetch(yol, {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(govde())}), o = await r.json();
+        if (r.status === 401) {                               // misafir: liste kaybolmasın, girişten sonra geri yüklenir
+          try { localStorage.setItem('ebatBekleyen', JSON.stringify(govde())); } catch (e) { /* saklanamadıysa yine de girişe gider */ }
+          alert('Siparişi kaydetmek için giriş yapın. Listeniz saklandı; girişten sonra geri gelir.'); kirli = false;
+          location.href = '/magaza/giris?next=/magaza/ebat/yeni'; return null;
+        }
         if (!r.ok) { if (o.sorunlar) ozetYaz(o); alert(o.hata_metni || o.hata || 'Kaydedilemedi'); return null; }
         kirli = false; return o;
       } catch (e) { alert('Bağlantı hatası; yeniden deneyin'); return null; } finally { dugme.disabled = false; }

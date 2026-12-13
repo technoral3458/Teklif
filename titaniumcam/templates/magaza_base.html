@@ -28,8 +28,8 @@
     </div>
   </div>
   {% set tasarla = [('/kabin/sifirdan', '◈', '3B dolap tasarla', 'Boş gövdeden başlayın, 3B izleyin'),
-                    ('/magaza/parca', '✂', 'Ölçüye kesim', 'Renk seç, ölçü gir, bantlat'),
-                    ('/magaza/ebat', '▤', 'Online ebatlama', 'Kesim listesi gir ya da Excel yükle'),
+                    ('/magaza/ebat/yeni', '✂', 'Ölçüye kesim', 'Kesim listesi gir ya da Excel yükle'),
+                    ('/magaza/parca', '▤', 'Kartelalı hızlı giriş', 'Renk seç, ölçü gir, sepete ekle'),
                     ('/koltuk', '🛋', 'Koltuk tasarla', 'Fotoğraf ve ölçüden teklif')] + ([('/stand', '▦', 'Stand tasarla', 'Fuar standı alternatifleri')] if stand_acik else []) %}
   <header class="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-slate-200/70">
     <div class="max-w-7xl mx-auto px-4 h-16 flex items-center gap-2 lg:gap-5">
@@ -47,7 +47,7 @@
             </div>
           </div>
         </div>
-        <a href="/magaza/parca" class="px-3 py-2 rounded-full hover:bg-slate-100 hover:text-slate-900 {% if nav.startswith('/magaza/parca') %}bg-emerald-50 text-emerald-800{% endif %}">Ölçüye kesim</a>
+        <a href="/magaza/ebat/yeni" class="px-3 py-2 rounded-full hover:bg-slate-100 hover:text-slate-900 {% if nav.startswith('/magaza/parca') or nav.startswith('/magaza/ebat') %}bg-emerald-50 text-emerald-800{% endif %}">Ölçüye kesim</a>
         <div class="relative" data-acilir>
           <button type="button" aria-expanded="false" class="menu-dugme px-3 py-2 rounded-full hover:bg-slate-100 hover:text-slate-900 flex items-center gap-1">Tasarla
             <svg viewBox="0 0 20 20" class="w-4 h-4 opacity-60" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 8l5 5 5-5"/></svg></button>
@@ -164,7 +164,7 @@
       </div>
       <div><div class="font-semibold text-white mb-2">Tasarla</div>
         <ul class="space-y-1.5"><li><a href="/#kabinler" class="hover:text-white">Hazır kabinler</a></li><li><a href="/kabin/sifirdan" class="hover:text-white">Sıfırdan tasarla</a></li>
-          <li><a href="/koltuk" class="hover:text-white">Koltuk tasarla</a></li><li><a href="/magaza/parca" class="hover:text-white">Ölçüye kesim</a></li><li><a href="/magaza/ebat" class="hover:text-white">Online ebatlama</a></li></ul></div>
+          <li><a href="/koltuk" class="hover:text-white">Koltuk tasarla</a></li><li><a href="/magaza/ebat/yeni" class="hover:text-white">Ölçüye kesim</a></li><li><a href="/magaza/ebat" class="hover:text-white">Kesim siparişlerim</a></li></ul></div>
       <div><div class="font-semibold text-white mb-2">Hesap</div>
         <ul class="space-y-1.5"><li><a href="/magaza/sepet" class="hover:text-white">Sepetim</a></li><li><a href="/kabin" class="hover:text-white">Kayıtlı dolaplarım</a></li>
           {% if cust %}<li><a href="/magaza/siparislerim" class="hover:text-white">Siparişlerim</a></li>{% else %}<li><a href="/magaza/giris" class="hover:text-white">Giriş yap</a></li><li><a href="/magaza/kayit" class="hover:text-white">Üye ol</a></li>{% endif %}</ul></div>

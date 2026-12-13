@@ -319,6 +319,11 @@ MIGRATIONS = [
     ("ekstra_parca", "renk_ad", "TEXT DEFAULT ''"),
     ("cutting_materials", "stok", "INTEGER"),                # depodaki tam levha adedi (NULL = sınırsız)
     ("cutting_materials", "fiyat_m2", "REAL"),               # NULL = yayınlanmaz (atölyedeki fiyat kalır)
+    ("cutting_materials", "fiyat_levha", "REAL"),            # levha (plaka) satış fiyatı; boşsa m² fiyatı × levha alanı
+    ("cutting_materials", "kesim_ucreti", "REAL"),           # levha başına kesim ücreti
+    ("cutting_orders", "fiyat_json", "TEXT DEFAULT ''"),     # plaka hesabı (son satır değişikliğindeki fiyatlarla)
+    ("cutting_orders", "elle_json", "TEXT DEFAULT ''"),      # yöneticinin elle düzeltmesi: {"plaka": {anahtar: adet}, "tutar": x}
+    ("cutting_orders", "tutar", "REAL"),                     # son tutar (NULL = hesaplanamadı / fiyat eksik)
     ("cutting_edge_bands", "yukseklik", "REAL DEFAULT 0"),
     ("cutting_edge_bands", "tutkal", "REAL"),                # metre başına tutkal tutarı (NULL = yayınlanmaz)
     ("ekstra_parca", "proje", "TEXT DEFAULT ''"),            # ölçüye kesim projesinin adı ('' = tek parça)        # parça başına menteşe (kapak olarak kullanılacak parça)
