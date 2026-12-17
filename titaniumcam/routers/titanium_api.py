@@ -89,7 +89,8 @@ def _ek_parcalar(oid):
     return EK.api_json(EK.siparis_ekstralari(oid))
 
 
-def _siparis_json(o):
+def _siparis_json(o, taban=""):
+    """taban: sitenin dış adresi (https://alan-adı). Verilirse her satıra karekod adresi (part_view_url) eklenir."""
     lines = []
     for l in db.query("SELECT * FROM cabinet_order_lines WHERE order_id=? ORDER BY line_no", (o["id"],)):
         tk = json.loads(l["tkabin"])
@@ -98,6 +99,9 @@ def _siparis_json(o):
                       "qty": int(l["qty"]), "width_mm": float(l["width_mm"]), "height_mm": float(l["height_mm"]),
                       "depth_mm": float(l["depth_mm"]), "engine_version": l["engine_version"],
                       "definitions_version": l["definitions_version"], "note": l["note"] or "", "tkabin": tk})
+        if taban:                                    # etiket karekodu: <part_view_url>?p=<parça kimliği>
+            from routers.kabin import parca_kodu
+            lines[-1]["part_view_url"] = f"{taban}/kabin/parca/{parca_kodu(l)}"
     return {"id": f"K-{o['id']}", "order_no": o["order_no"], "customer": o["musteri_ad"] or o["musteri"],
             "project": o["proje"] or "", "approved_at": _zaman(o["approved_at"]), "note": o["note"] or "",
             "claimed_by": o["claimed_by"] or None, "production_status": o["production_status"] or None,
@@ -148,7 +152,9 @@ async def cabinet_orders(request: Request, status: str = "approved", unclaimed: 
         sql += " AND claimed_by IN ('', ?)"
         args.append(station.strip()[:40])
     rows = db.query(sql + " ORDER BY approved_at, id", tuple(args))
-    return {"orders": [_siparis_json(o) for o in rows]}
+    from routers.kabin import site_tabani
+    taban = site_tabani(request)
+    return {"orders": [_siparis_json(o, taban) for o in rows]}
 
 
 @router.get(ONEK + "/cabinet-orders/{id_}")
@@ -160,7 +166,8 @@ async def cabinet_order(request: Request, id_: str):
     o = db.one("SELECT * FROM cabinet_orders WHERE id=? AND status='onayli'", (oid,)) if oid else None
     if not o:
         return _hata("Sipariş yok ya da onaylı değil", 404)
-    return _siparis_json(o)
+    from routers.kabin import site_tabani
+    return _siparis_json(o, site_tabani(request))
 
 
 @router.post(ONEK + "/cabinet-orders/{id_}/claim")

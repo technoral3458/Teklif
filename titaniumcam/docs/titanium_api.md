@@ -88,7 +88,36 @@ Onaylı ve alınmamış siparişler, eskiden yeniye. `unclaimed=0&station=CNC-1`
   `waste_pct`), `edge_band_m` (bant başına metre), `hardware` (donatı adetleri), `minifix`, `holes`, `parts`.
   Bilgi amaçlıdır; üretimdeki gerçek optimizasyon TitaniumCam / ebatlama makinesindedir.
 
+- `lines[].part_view_url`: **karekodla parça görünümü** adresi (ör. `https://kapak.ersanmakina.net/kabin/parca/Xk3v…`).
+  Ayrıntı aşağıda. Alan sonradan eklendi; okumayan istemci için hiçbir şey değişmez.
+
 `GET /cabinet-orders/{id}` tek siparişi aynı biçimde döner.
+
+### Karekodla parça görünümü — `lines[].part_view_url`
+
+Atölyede parça etiketindeki karekod telefonla okutulunca dolap gerçek görünümde açılır, o parça seçili (yeşil), öteki
+parçalar saydam gösterilir; altında parçanın adı, ölçüsü, malzemesi ve bandı yazar.
+
+Etikete basılacak adres:
+
+```
+<part_view_url>?p=<parça>
+```
+
+- `part_view_url` sipariş satırına (dolaba) özeldir, tahmin edilemez bir kod taşır ve **kalıcıdır**: satır durdukça
+  değişmez, etiket basıldıktan sonra da çalışır. Sipariş silinirse adres `404` verir.
+- `p` şunlardan biri olabilir (sırayla denenir): parça listesindeki `panel_id` (ör. `side.left`, `kapak.e9`),
+  motorun 3B parça kimliği, eleman kimliği (ör. `e9`), parça adı (ör. `Yan Sol`). URL kodlamasıyla yazılır.
+- `p` verilmezse ya da bu dolapta bulunamazsa dolabın tamamı açılır, parça listeden dokunarak seçilir.
+- Sayfa giriş istemez (atölye telefonu). Yalnız parça adı, ölçü, malzeme, bant ve sipariş numarası görünür;
+  müşteri adı, fiyat, not, delik / CNC verisi gösterilmez. Arama motorlarına kapalıdır.
+- Aynı satırın `tkabin`'i sunucudaki motordan geçirilerek çizilir; adetler bir dolap içindir.
+
+TitaniumCam bağlanmadan denemek için: yönetici → kabin siparişi → satırdaki **▦ Karekodlar** (her parçanın karekodu,
+yazdırılabilir) ve **🔍 Parça görünümü**.
+
+**Kodda doğrulanmadı:** TitaniumCam etiketindeki parça kimliğinin `panel_id` ile aynı olup olmadığı. Farklıysa
+`p`'ye parça adı yazılabilir; o da uymuyorsa sayfa "listeden seçin" uyarısıyla tüm dolabı açar.
 
 ## POST /cabinet-orders/{id}/claim
 

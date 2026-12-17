@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>{% if l %}{{ l.order_no }} · {{ l.name }}{% else %}Karekod geçerli değil{% endif %}</title>
+<style>
+  :root { --yesil: #059669; --koyu: #0f172a; --gri: #64748b; --cizgi: #e2e8f0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--koyu); background: #f1f5f9; }
+  header { background: var(--koyu); color: #fff; padding: 10px 14px; }
+  header .ust { font-size: 12px; opacity: .7; }
+  header .ad { font-size: 17px; font-weight: 700; line-height: 1.25; }
+  header .olcu { font-size: 13px; opacity: .85; }
+  .sayfa { display: flex; flex-direction: column; min-height: 100%; }
+  .govde { flex: 1; display: flex; flex-direction: column; }
+  #sahneKap { position: relative; height: 46vh; min-height: 260px; background: #e9e5df; }
+  #sahne { position: absolute; inset: 0; touch-action: none; }
+  #tumu { position: absolute; right: 10px; top: 10px; z-index: 2; border: 0; border-radius: 999px; padding: 9px 14px;
+          font-size: 14px; font-weight: 600; background: #fff; color: var(--koyu); box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+  #ipucu { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font-size: 12px; color: #475569; pointer-events: none; }
+  .yan { padding: 12px 12px 28px; }
+  #uyari { display: none; background: #fef3c7; color: #92400e; border-radius: 10px; padding: 10px 12px; font-size: 14px; margin-bottom: 10px; }
+  #secili { background: #fff; border-radius: 12px; padding: 14px; border-left: 6px solid var(--yesil); box-shadow: 0 1px 3px rgba(0,0,0,.08); margin-bottom: 12px; }
+  #secili.bos { border-left-color: var(--cizgi); color: var(--gri); font-size: 15px; }
+  #secili .cins { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--gri); }
+  #secili .ad { font-size: 22px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  #secili .olcu { font-size: 26px; font-weight: 800; color: var(--yesil); margin: 6px 0 2px; font-variant-numeric: tabular-nums; }
+  #secili .olcu small { font-size: 13px; font-weight: 600; color: var(--gri); }
+  #secili dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin: 8px 0 0; font-size: 15px; }
+  #secili dt { color: var(--gri); } #secili dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .05em; color: var(--gri); margin: 0 0 6px 2px; }
+  #liste { display: grid; gap: 6px; }
+  #liste button { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; background: #fff; border: 2px solid transparent;
+                  border-radius: 10px; padding: 11px 12px; font: inherit; color: inherit; box-shadow: 0 1px 2px rgba(0,0,0,.06); }
+  #liste button.sec { border-color: var(--yesil); background: #ecfdf5; }
+  #liste .no { flex: none; width: 26px; height: 26px; border-radius: 50%; background: #e2e8f0; font-size: 12px; font-weight: 700;
+               display: flex; align-items: center; justify-content: center; }
+  #liste button.sec .no { background: var(--yesil); color: #fff; }
+  #liste .a { flex: 1; min-width: 0; } #liste .a b { display: block; font-size: 15px; overflow-wrap: anywhere; }
+  #liste .a span { font-size: 13px; color: var(--gri); font-variant-numeric: tabular-nums; }
+  #liste .adet { flex: none; font-size: 13px; font-weight: 700; color: #334155; }
+  .hata { padding: 40px 20px; text-align: center; color: var(--gri); }
+  .hata b { display: block; font-size: 20px; color: var(--koyu); margin-bottom: 8px; }
+  @media (min-width: 900px) {
+    .govde { flex-direction: row; }
+    #sahneKap { flex: 1; height: auto; min-height: calc(100vh - 70px); }
+    .yan { width: 400px; flex: none; overflow-y: auto; max-height: calc(100vh - 70px); }
+  }
+</style>
+</head>
+<body>
+{% if not l %}
+<div class="hata"><b>Karekod geçerli değil</b>Bu karekodun siparişi bulunamadı. Sipariş silinmiş ya da etiket eski olabilir.</div>
+{% else %}
+<div class="sayfa">
+  <header>
+    <div class="ust">{{ firma.ad }} · Sipariş {{ l.order_no }} · {{ l.line_no }}. dolap{% if l.cabinet_no %} · {{ l.cabinet_no }}{% endif %}</div>
+    <div class="ad">{{ l.name }}</div>
+    <div class="olcu">Boy {{ "%g"|format(l.height_mm) }} × En {{ "%g"|format(l.width_mm) }} × Derinlik {{ "%g"|format(l.depth_mm) }} mm · {{ l.qty }} adet</div>
+  </header>
+  <div class="govde">
+    <div id="sahneKap">
+      <div id="sahne"></div>
+      <button id="tumu" type="button" hidden>Tüm dolabı göster</button>
+      <div id="ipucu">Parmağınızla çevirin · parçaya dokunup seçin</div>
+    </div>
+    <div class="yan">
+      <div id="uyari"></div>
+      <div id="secili" class="bos">Yükleniyor…</div>
+      <h2>Bu dolabın parçaları</h2>
+      <div id="liste"></div>
+    </div>
+  </div>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/environments/RoomEnvironment.js"></script>
+<script src="/static/kabin_gercek.js?v=5"></script>
+<script>
+(async () => {
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+  const duz = s => String(s == null ? '' : s).toLocaleLowerCase('tr').replace(/\s+/g, ' ').trim();
+  const sayi = x => (typeof x === 'number' ? x.toLocaleString('tr-TR', {maximumFractionDigits: 1}) : esc(x));
+  const ISTENEN = new URLSearchParams(location.search).get('p') || '';
+  let V, k3 = null;
+  const S = {satir: null, ids: new Set(), ad: ''};      // seçili: liste satırı ve 3B parça kimlikleri
+
+  const r = await fetch(location.pathname.replace(/\/$/, '') + '/veri');
+  V = await r.json().catch(() => ({error: 'Geçersiz cevap'}));
+  if (!r.ok || V.error) { $('secili').textContent = V.error || 'Dolap şu an gösterilemiyor.'; $('ipucu').hidden = true; return; }
+  const P3 = V.parcalar3b, L = V.parcalar;
+
+  // liste satırı → 3B parçalar: önce kimlik, yoksa ad
+  function satirParcalari(s) {
+    let ids = P3.filter(p => p.id === s.panel_id).map(p => p.id);
+    if (!ids.length || s.adet > 1) ids = ids.concat(P3.filter(p => duz(p.ad) === duz(s.ad) && !ids.includes(p.id)).map(p => p.id));
+    return new Set(ids);
+  }
+  // 3B parça → liste satırı
+  function parcaSatiri(pid) {
+    let i = L.findIndex(s => s.panel_id === pid);
+    if (i < 0) { const p = P3.find(x => x.id === pid); if (p) i = L.findIndex(s => duz(s.ad) === duz(p.ad)); }
+    return i;
+  }
+  // etiketteki gönderme: parça kimliği, eleman kimliği ya da parça adı
+  function coz(ref) {
+    if (!ref) return false;
+    let i = L.findIndex(s => s.panel_id === ref);
+    if (i >= 0) return sec(i);
+    const p = P3.find(x => x.id === ref);
+    if (p) return secParca(p.id);
+    const el = P3.filter(x => x.eleman && x.eleman === ref);
+    if (el.length === 1) return secParca(el[0].id);
+    if (el.length) { S.satir = null; S.ids = new Set(el.map(x => x.id)); S.ad = el[0].ad; return true; }
+    i = L.findIndex(s => duz(s.ad) === duz(ref));
+    if (i >= 0) return sec(i);
+    const ad = P3.filter(x => duz(x.ad) === duz(ref));
+    if (ad.length) { S.satir = null; S.ids = new Set(ad.map(x => x.id)); S.ad = ad[0].ad; return true; }
+    return false;
+  }
+  function sec(i) { S.satir = i; S.ids = satirParcalari(L[i]); S.ad = L[i].ad; return true; }
+  function secParca(pid) {
+    const i = parcaSatiri(pid), p = P3.find(x => x.id === pid);
+    S.satir = i >= 0 ? i : null; S.ids = new Set([pid]); S.ad = p ? p.ad : '';
+    return true;
+  }
+  function temizle() { S.satir = null; S.ids = new Set(); S.ad = ''; }
+
+  function ciz(kaydir) {
+    const s = S.satir == null ? null : L[S.satir];
+    const kart = $('secili');
+    kart.classList.toggle('bos', !s && !S.ids.size);
+    if (s) {
+      const bant = (s.bant || []).map(b => (b == null || b === 0 || b === '0') ? '' : String(b));
+      kart.innerHTML = `<div class="cins">${esc(s.cins)}</div><div class="ad">${esc(s.ad)}</div>
+        <div class="olcu">${sayi(s.boy)} × ${sayi(s.en)} <small>mm · kalınlık ${sayi(s.kalinlik)}</small></div>
+        <dl><dt>Malzeme</dt><dd>${esc(s.malzeme_ad || s.malzeme || '—')}</dd>
+        ${bant.some(Boolean) ? `<dt>Bant</dt><dd>${['Boy 1', 'Boy 2', 'En 1', 'En 2'].map((a, i) => bant[i] ? `${a}: ${esc(bant[i])}` : '').filter(Boolean).join(' · ')}</dd>` : ''}
+        <dt>Adet</dt><dd>${sayi(s.adet)} (bir dolapta)</dd></dl>`;
+    } else if (S.ids.size) {
+      kart.innerHTML = `<div class="ad">${esc(S.ad || 'Seçili parça')}</div><div style="color:#64748b;font-size:14px;margin-top:4px">Bu parçanın ölçüsü parça listesinde ayrı satır olarak yok.</div>`;
+    } else {
+      kart.textContent = 'Parça seçili değil. Aşağıdaki listeden ya da dolabın üzerinden bir parçaya dokunun.';
+    }
+    $('liste').innerHTML = L.map((x, i) => `<button type="button" data-i="${i}" class="${i === S.satir ? 'sec' : ''}">
+      <span class="no">${i + 1}</span><span class="a"><b>${esc(x.ad)}</b><span>${sayi(x.boy)} × ${sayi(x.en)} × ${sayi(x.kalinlik)} mm</span></span>
+      <span class="adet">${x.adet > 1 ? '× ' + sayi(x.adet) : ''}</span></button>`).join('');
+    $('tumu').hidden = !S.ids.size;
+    if (k3) k3.guncelle(V, {gorunum: V.gorunum, ust: V.ust, seciliParca: S.ids, soluk: true, gozler: false});
+    const ref = s ? (s.panel_id || s.ad) : (S.ids.size === 1 ? [...S.ids][0] : '');
+    history.replaceState(null, '', location.pathname + (ref ? '?p=' + encodeURIComponent(ref) : ''));
+    if (kaydir && window.innerWidth >= 900) { const b = $('liste').querySelector('.sec'); if (b) b.scrollIntoView({block: 'nearest'}); }   // telefonda sayfa kaymasın: dolap üstte kalır
+  }
+
+  try {
+    if (!window.THREE) throw new Error('three');
+    k3 = new KabinGercek.KabinGercek($('sahne'), (id, e, goz, pid) => {
+      if (pid) secParca(pid); else temizle();
+      $('uyari').style.display = 'none';
+      ciz(true);
+    }, {serbest: true});
+    if (!k3.r) k3 = null;
+  } catch (e) {
+    k3 = null; $('sahne').innerHTML = '<p style="padding:1rem;color:#64748b">Bu cihazda 3B görünüm açılamadı; parça bilgisi aşağıda.</p>'; $('ipucu').hidden = true;
+  }
+
+  if (ISTENEN && !coz(ISTENEN)) {
+    $('uyari').textContent = `Etiketteki parça (${ISTENEN}) bu dolapta bulunamadı. Listeden seçin.`;
+    $('uyari').style.display = 'block';
+  }
+  ciz(true);
+  $('liste').addEventListener('click', e => {
+    const b = e.target.closest('button[data-i]'); if (!b) return;
+    const i = +b.dataset.i;
+    if (i === S.satir) temizle(); else sec(i);
+    $('uyari').style.display = 'none';
+    ciz(false);
+    if (S.ids.size && window.innerWidth < 900) window.scrollTo({top: 0, behavior: 'smooth'});
+  });
+  $('tumu').addEventListener('click', () => { temizle(); ciz(false); });
+})();
+</script>
+{% endif %}
+</body>
+</html>

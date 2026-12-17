@@ -356,6 +356,7 @@ MIGRATIONS = [
     ("cutting_orders", "fiyat_json", "TEXT DEFAULT ''"),     # plaka hesabı (son satır değişikliğindeki fiyatlarla)
     ("cutting_orders", "elle_json", "TEXT DEFAULT ''"),      # yöneticinin elle düzeltmesi: {"plaka": {anahtar: adet}, "tutar": x}
     ("cutting_orders", "tutar", "REAL"),                     # son tutar (NULL = hesaplanamadı / fiyat eksik)
+    ("cabinet_order_lines", "parca_kod", "TEXT DEFAULT ''"),  # karekodla parça görünümü: satırın tahmin edilemez kodu
     ("cutting_orders", "plan_id", "INTEGER DEFAULT 0"),      # siparişe bağlı kesim planı (cutting_plans.id; 0 = plansız)
     ("cutting_edge_bands", "yukseklik", "REAL DEFAULT 0"),
     ("cutting_edge_bands", "tutkal", "REAL"),                # metre başına tutkal tutarı (NULL = yayınlanmaz)

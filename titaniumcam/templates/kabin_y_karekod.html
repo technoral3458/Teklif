@@ -1,0 +1,41 @@
+{% extends "base.html" %}
+{% block title %}Karekodlar · {{ l.order_no }}{% endblock %}
+{% block content %}
+<style>
+  .kk-izgara { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+  .kk { display: flex; gap: 10px; align-items: center; background: #fff; border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; break-inside: avoid; }
+  .kk svg { width: 92px; height: 92px; flex: none; }
+  .kk .b { min-width: 0; font-size: 12px; line-height: 1.35; color: #334155; }
+  .kk .b b { display: block; font-size: 14px; color: #0f172a; overflow-wrap: anywhere; }
+  .kk .b .o { font-size: 15px; font-weight: 700; color: #0f172a; }
+  @media print {
+    nav, header, footer, .yazdirma { display: none !important; }
+    body { background: #fff !important; }
+    .kk-izgara { grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  }
+</style>
+<div class="yazdirma">
+  <a href="/titaniumcam/kabin/siparis/{{ l.order_id }}" class="text-blue-600 text-sm">← {{ l.order_no }}</a>
+  <div class="flex flex-wrap items-center gap-3 mt-1 mb-2">
+    <h1 class="text-2xl font-bold">Parça karekodları</h1>
+    <span class="text-slate-600">{{ l.line_no }}. {{ l.name }}</span>
+    {% if parcalar %}<button onclick="window.print()" class="bg-slate-800 text-white rounded-lg px-4 py-2 text-sm">🖨 Yazdır</button>{% endif %}
+    <a href="{{ taban }}" target="_blank" rel="noopener" class="border rounded-lg px-3 py-2 text-sm bg-white">Parça sayfasını aç</a>
+  </div>
+  <p class="text-sm text-slate-600 mb-4 max-w-3xl">Karekod telefonla okutulunca dolap gerçek görünümde, o parça seçili açılır; giriş istenmez.
+    Sayfada yalnız parça adı, ölçü, malzeme ve bant görünür. TitaniumCam etiketine basılacak adres aynıdır:
+    <code class="bg-slate-100 px-1 rounded break-all">{{ taban }}?p=&lt;parça kimliği&gt;</code></p>
+  {% if hata %}<div class="bg-red-50 text-red-700 rounded-lg px-4 py-3 mb-4">{{ hata }}</div>{% endif %}
+</div>
+<div class="kk-izgara">
+  {% for p in parcalar %}
+  <div class="kk">
+    <a href="{{ p.adres }}" target="_blank" rel="noopener" title="Parça sayfasını aç">{{ p.svg|safe }}</a>
+    <div class="b"><b>{{ p.no }}. {{ p.ad }}</b>
+      <span class="o">{{ p.olcu }}</span><br>
+      {{ p.malzeme_ad }}{% if p.adet > 1 %} · × {{ p.adet }}{% endif %}<br>
+      <span class="text-slate-400">{{ l.order_no }} · {{ l.line_no }}. {{ l.name }}</span></div>
+  </div>
+  {% endfor %}
+</div>
+{% endblock %}

@@ -8,4 +8,5 @@ shapely            # koltuk iskeleti: eğri geometri (öteleme, kesişim, bölme
 anthropic          # fuar standı: yapay zekâ ile alternatif yerleşim (anahtar yoksa kurallı)
 maxminddb          # acil lisans: yerel GeoIP (veritabanı yoksa konum boş kalır)
 openpyxl           # online ebatlama: Excel kesim listesi yükleme / indirme
+segno              # karekod: atölye etiketi / parça görünümü adresi (yoksa yalnız karekod sayfası çalışmaz)
 numpy              # online ebatlama optimizasyonu: TitaniumCam motorunun tek bağımlılığı

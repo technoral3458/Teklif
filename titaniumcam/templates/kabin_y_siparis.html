@@ -69,6 +69,8 @@
       {% if o.status == 'bekliyor' %}<form method="post" action="/titaniumcam/kabin/satir/{{ l.id }}/duzenle"><button class="border rounded-lg px-3 py-1.5 text-sm">✏️ Aç / düzelt</button></form>{% endif %}
       <form method="post" action="/titaniumcam/kabin/satir/{{ l.id }}/sil" data-soru="{{ l.line_no }}. dolap ({{ l.name }}) siparişten çıkarılsın mı?{% if lines|length == 1 %} Bu son dolap: sipariş tamamen silinir.{% endif %}" onsubmit="return confirm(this.dataset.soru)">
         <button class="border border-red-200 text-red-600 rounded-lg px-3 py-1.5 text-sm">Çıkar</button></form>
+      <a href="/kabin/parca/{{ l.parca_kod }}" target="_blank" rel="noopener" class="border rounded-lg px-3 py-1.5 text-sm" title="Atölyede karekodla açılan sayfa: dolap gerçek görünümde, parça seçilir">🔍 Parça görünümü</a>
+      <a href="/titaniumcam/kabin/satir/{{ l.id }}/karekodlar" class="border rounded-lg px-3 py-1.5 text-sm">▦ Karekodlar</a>
       <a href="/titaniumcam/kabin/satir/{{ l.id }}/tkabin" class="bg-slate-800 text-white rounded-lg px-3 py-1.5 text-sm">⬇️ İndir (.tkabin)</a>
     </div>
   </div>

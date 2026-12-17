@@ -12,6 +12,7 @@ Hesabın tamamı TitaniumCam motorundadır (kabin_servis). Bu modül:
 import json
 import re
 import os
+import secrets
 import time
 from collections import defaultdict, deque
 
@@ -984,6 +985,7 @@ async def y_siparis(request: Request, oid: int, hata: str = "", mesaj: str = "")
     for l in lines:
         l["ozet"] = json.loads(l["ozet_json"] or "{}")
         l.pop("tkabin", None)
+        l["parca_kod"] = parca_kodu(l)
     return templates.TemplateResponse(request, "kabin_y_siparis.html", {
         "request": request, "o": o, "lines": lines, "DURUM_AD": DURUM_AD, "hata": hata, "mesaj": mesaj,
         "standlar": _siparis_standlari(o), "ekstralar": _siparis_ekstralari(oid)})
@@ -1015,6 +1017,111 @@ async def y_satir_veri(request: Request, lid: int):
     view.pop("kabin", None)
     view["fiyat"] = fiyat_hesapla(view.pop("maliyet", None))
     return JSONResponse(view)
+
+
+# ════════════════════════════════════════════════════════════════
+# Karekodla parça görünümü: atölyede etiketteki karekod okutulur, telefonda dolap
+# gerçek görünümde, o parça seçili açılır. Adres: /kabin/parca/<satır kodu>?p=<parça>
+#   - satır kodu tahmin edilemez (72 bit); giriş istenmez (atölye telefonu)
+#   - yalnız parça adı, ölçü, malzeme, bant gösterilir: müşteri, fiyat, delik / CNC verisi yok
+# ════════════════════════════════════════════════════════════════
+PARCA_BASLIK = {"X-Robots-Tag": "noindex, nofollow", "Referrer-Policy": "no-referrer", "Cache-Control": "no-store"}
+
+
+def parca_kodu(l):
+    """Sipariş satırının kodu; yoksa üretir (iki işçi aynı anda üretirse ilk yazılan kalır)."""
+    if l.get("parca_kod"):
+        return l["parca_kod"]
+    db.execute("UPDATE cabinet_order_lines SET parca_kod=? WHERE id=? AND COALESCE(parca_kod,'')=''",
+               (secrets.token_urlsafe(9), l["id"]))
+    return db.one("SELECT parca_kod FROM cabinet_order_lines WHERE id=?", (l["id"],))["parca_kod"]
+
+
+def _parca_satiri(kod):
+    if not re.fullmatch(r"[A-Za-z0-9_-]{8,40}", kod or ""):
+        return None
+    return db.one("SELECT l.*, o.order_no FROM cabinet_order_lines l JOIN cabinet_orders o ON o.id=l.order_id "
+                  "WHERE l.parca_kod=?", (kod,))
+
+
+async def _parca_verisi(l):
+    """Parça sayfasının verisi: 3B köşeler + parça listesi (delik sayıları, maliyet, doktor çıkarılır)."""
+    kabin = json.loads(l["tkabin"])["kabin"]
+    kabin["adet"] = 1                      # parça adetleri bir dolap içindir (sipariş adedi başlıkta)
+    view = await KI.islem(kabin, [{"tip": "goster"}], "yonetici", izinler("yonetici"))
+    bil = await KI.bilgi()
+    mal = {m["kod"]: m.get("ad") or m["kod"] for m in bil.get("malzemeler", [])}
+    v = _gorsel(view, kabin.get("sablon") or l["name"])
+    adlar = {p["id"]: p.get("ad", "") for p in view["parcalar3b"]}
+    for p in v["parcalar3b"]:
+        p["ad"] = adlar.get(p["id"], "")
+    v["parcalar"] = [{"cins": s.get("cins", ""), "ad": s.get("ad", ""), "boy": s.get("boy"), "en": s.get("en"),
+                      "kalinlik": s.get("kalinlik"), "adet": s.get("adet", 1), "malzeme": s.get("malzeme", ""),
+                      "malzeme_ad": mal.get(s.get("malzeme", ""), s.get("malzeme", "")),
+                      "bant": list(s.get("bant") or []), "panel_id": s.get("panel_id", "")}
+                     for s in view["parca_listesi"]]
+    kodlar = {p["malzeme"] for p in v["parcalar3b"]} | {oz for oz in [v["ozellik"].get("govde.malzeme")] if oz}
+    v["gorunum"] = {k: g for k, g in gorunumler(bil).items() if k in kodlar}
+    return v
+
+
+@router.get("/kabin/parca/{kod}", response_class=HTMLResponse)
+async def parca_sayfa(request: Request, kod: str):
+    l = _parca_satiri(kod)
+    if not l:
+        return templates.TemplateResponse(request, "kabin_parca.html", {"request": request, "l": None, "firma": firma_bilgisi()},
+                                          status_code=404, headers=PARCA_BASLIK)
+    return templates.TemplateResponse(request, "kabin_parca.html", {
+        "request": request, "l": l, "kod": kod, "firma": firma_bilgisi()}, headers=PARCA_BASLIK)
+
+
+@router.get("/kabin/parca/{kod}/veri")
+async def parca_veri(kod: str):
+    l = _parca_satiri(kod)
+    if not l:
+        return JSONResponse({"error": "Karekod geçerli değil"}, status_code=404, headers=PARCA_BASLIK)
+    try:
+        return JSONResponse(await _parca_verisi(l), headers=PARCA_BASLIK)
+    except KI.ServisHatasi as e:
+        return JSONResponse({"error": e.mesaj}, status_code=503, headers=PARCA_BASLIK)
+
+
+@router.get("/titaniumcam/kabin/satir/{lid}/karekodlar", response_class=HTMLResponse)
+async def y_karekodlar(request: Request, lid: int):
+    """Yönetici: satırdaki her parçanın karekodu (deneme ve yazdırma). TitaniumCam etiketi de aynı adresi basar."""
+    l = db.one("SELECT l.*, o.order_no FROM cabinet_order_lines l JOIN cabinet_orders o ON o.id=l.order_id "
+               "WHERE l.id=?", (lid,))
+    if not l:
+        return RedirectResponse("/titaniumcam/kabin", status_code=303)
+    hata, parcalar = "", []
+    taban = site_tabani(request) + "/kabin/parca/" + parca_kodu(l)
+    try:
+        import segno
+        from urllib.parse import quote
+        import io
+        for i, p in enumerate((await _parca_verisi(l))["parcalar"], 1):
+            p["no"] = i
+            p["olcu"] = " × ".join(f"{x:g}" if isinstance(x, (int, float)) else str(x or "") for x in (p["boy"], p["en"], p["kalinlik"]))
+            p["adres"] = taban + "?p=" + quote(p["panel_id"] or p["ad"], safe="")
+            b = io.BytesIO()
+            segno.make(p["adres"], error="m").save(b, kind="svg", xmldecl=False, svgns=True, border=3, omitsize=True, nl=False)   # viewBox: CSS ile ölçeklenir (kırpılmaz)
+            p["svg"] = b.getvalue().decode("ascii")
+            parcalar.append(p)
+    except ImportError:
+        hata = "Karekod kitaplığı kurulu değil: sunucuda güncelleme komutunu (pip install -r requirements.txt) çalıştırın."
+    except KI.ServisHatasi as e:
+        hata = e.mesaj
+    return templates.TemplateResponse(request, "kabin_y_karekod.html", {
+        "request": request, "l": l, "parcalar": parcalar, "hata": hata, "taban": taban})
+
+
+def site_tabani(request):
+    """Sitenin dış adresi (karekod adresleri için): https://alan-adı"""
+    proto = request.headers.get("x-forwarded-proto", request.url.scheme).split(",")[0].strip()
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or request.url.netloc).split(",")[0].strip()
+    if not re.fullmatch(r"[A-Za-z0-9.-]{1,200}(:\d{1,5})?", host) or proto not in ("http", "https"):
+        return ""
+    return f"{proto}://{host}"
 
 
 @router.get("/titaniumcam/kabin/satir/{lid}/tkabin")

@@ -146,6 +146,8 @@ window.KabinGercek = (() => {
         Object.assign(this.ctl, {enableDamping: true, dampingFactor: 0.09, enablePan: false,
                                  minPolarAngle: 0.95, maxPolarAngle: Math.PI / 2 - 0.03,   // tepeden bakılmaz
                                  minAzimuthAngle: -1.05, maxAzimuthAngle: 1.05, rotateSpeed: 0.7});
+        if (secenek.serbest)                              // parça sayfası: her yandan, alttan da bakılır
+          Object.assign(this.ctl, {minPolarAngle: 0.12, maxPolarAngle: Math.PI - 0.12, minAzimuthAngle: -Infinity, maxAzimuthAngle: Infinity});
         this.ctl.addEventListener('start', () => { this.elle = true; });
       }
       this.elle = false;
@@ -243,6 +245,9 @@ window.KabinGercek = (() => {
     _kenar() {
       return this._mats._kenar || (this._mats._kenar = new T.LineBasicMaterial({color: 0x2a2f36, transparent: true, opacity: this.cevrimdisi ? 0.10 : this.oda ? 0.09 : 0.18}));
     }
+    _kenarHayalet() {                                    // saydam görünümde parça biçimi çizgiden okunur
+      return this._mats._kenarH || (this._mats._kenarH = new T.LineBasicMaterial({color: 0x1f2937, transparent: true, opacity: 0.42}));
+    }
     _metal() {
       return this._mats._metal || (this._mats._metal = new T.MeshStandardMaterial({color: lin('#c3c6cb'), metalness: 1, roughness: 0.26}));
     }
@@ -278,6 +283,9 @@ window.KabinGercek = (() => {
       this.grup.clear();
       const gizli = o.gizli || new Set(), secili = o.seciliParca || new Set(), hatali = o.hatali || new Set();
       const isaretle = (mat, renk) => { const m = mat.clone(); m.emissive = lin(renk); m.emissiveIntensity = 0.45; return m; };
+      // soluk: seçili parça dolu renk, ötekiler saydam (arkada kalan parça da görünsün; parça sayfası)
+      const hayalet = !!(o.soluk && secili.size);
+      const soluk = mat => { const m = mat.clone(); m.transparent = true; m.opacity = 0.13; m.depthWrite = false; return m; };
 
       for (const p of v.parcalar3b) {
         if (gizli.has(p.eleman) || gizli.has(p.id)) continue;
@@ -297,17 +305,19 @@ window.KabinGercek = (() => {
         let mat = this._malzeme(p.malzeme, p.tur);
         const id = p.eleman || p.id;
         const sec = secili.has(p.eleman) || secili.has(p.id), hat = hatali.has(p.id) || hatali.has(p.eleman);
-        if (hat || sec) mat = isaretle(mat, hat ? '#ef4444' : '#10b981');
+        if (hayalet) mat = sec ? new T.MeshStandardMaterial({color: lin('#047857'), roughness: 0.7, envMapIntensity: 0.25}) : soluk(mat);
+        else if (hat || sec) mat = isaretle(mat, hat ? '#ef4444' : '#10b981');
         const m = this._ekle(new T.Mesh(geo, mat), id);
-        m.userData.ozelMat = hat || sec;
+        m.userData.ozelMat = hat || sec || hayalet; m.userData.pid = p.id;
+        if (hayalet && !sec) { m.castShadow = false; m.receiveShadow = false; m.renderOrder = 1; }
         if (!kutu) m.material.side = T.DoubleSide;
-        const ks = new T.LineSegments(new T.EdgesGeometry(geo, 30), this._kenar());   // ince kenar çizgisi: biçim belli olsun
+        const ks = new T.LineSegments(new T.EdgesGeometry(geo, 30), hayalet ? this._kenarHayalet() : this._kenar());   // ince kenar çizgisi: biçim belli olsun
         ks.raycast = () => {}; this.grup.add(ks);
       }
 
       // kulplar (2B kutusundan: x sağa, y üstten aşağı, z1 ön yüz)
       for (const p of v.parcalar2b) {
-        if (!(p.tur === 'kapak' || p.tur === 'cekmece') || !(p.kulp || []).length || gizli.has(p.id)) continue;
+        if (hayalet || !(p.tur === 'kapak' || p.tur === 'cekmece') || !(p.kulp || []).length || gizli.has(p.id)) continue;
         const b = p.kutu;
         p.kulp.forEach((kn, i) => {
           const dik = (p.kulp_yon || [])[i] === 'DIKEY';
@@ -318,7 +328,7 @@ window.KabinGercek = (() => {
       }
 
       // ayak / baza
-      const ay = H - (g.govde_boyu || H);
+      const ay = hayalet ? 0 : H - (g.govde_boyu || H);
       if (ay > 1 && g.ayaktipi === 'AYAK') {
         for (const x of [-W / 2 + 55, W / 2 - 55]) for (const z of [Dp / 2 - 60, -Dp / 2 + 60]) {
           const a = new T.Mesh(new T.CylinderGeometry(16, 20, ay, 20), this._plastik());
@@ -383,7 +393,7 @@ window.KabinGercek = (() => {
       const hit = this._isabet(e);
       if (hit && hit.object.userData.goz != null) return this.tikla(null, e, hit.object.userData.goz);
       if (hit && !hit.object.userData.id) return;         // kulp / ayak: seçimi bozma
-      this.tikla(hit ? hit.object.userData.id : null, e, null);
+      this.tikla(hit ? hit.object.userData.id : null, e, null, hit ? hit.object.userData.pid : null);
     }
   }
   // Vitrin / katalog kartı: tek görünmez çizici her kabin için bir resim (PNG, saydam) üretir;
