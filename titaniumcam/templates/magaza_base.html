@@ -2,6 +2,7 @@
 <html lang="tr">
 <head>
   <meta charset="UTF-8">
+  {% include "_dil.html" %}
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>{% block title %}Mağaza — {{ firma().ad }}{% endblock %}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -19,6 +20,8 @@
 <body class="bg-slate-50 text-slate-800 min-h-screen flex flex-col font-sans">
   {% set nav = request.url.path %}
   {% set F = firma() %}
+  {% set D = dil(request) %}
+  {% set buradan = (request.url.path ~ ('?' ~ request.url.query if request.url.query else ''))|urlencode %}
   {# üst bilgi şeridi (Ayarlar → Firma'dan değiştirilir) #}
   <div class="bg-emerald-700 text-white text-xs overflow-hidden">
     <div class="serit flex w-max whitespace-nowrap py-2">
@@ -68,6 +71,13 @@
         <button class="text-emerald-700 text-sm font-semibold rounded-full px-3 h-8 hover:bg-emerald-50">Ara</button>
       </form>
       <nav class="ml-auto md:ml-0 flex items-center gap-0.5 text-sm whitespace-nowrap" aria-label="Hesap">
+        {# dil seçimi: çerezde saklanır (dil.py); yönetim ekranları hep Türkçedir #}
+        <div class="hidden sm:flex items-center rounded-full bg-slate-100 p-0.5 text-xs font-semibold mr-1" translate="no" role="group" aria-label="Dil / Language" id="dilSecici">
+          <a href="/dil/tr?next={{ buradan }}" hreflang="tr" class="px-2.5 py-1.5 rounded-full {% if D == 'tr' %}bg-white shadow-sm text-slate-900{% else %}text-slate-500 hover:text-slate-900{% endif %}" title="Türkçe" {% if D == 'tr' %}aria-current="true"{% endif %}>TR</a>
+          <a href="/dil/en?next={{ buradan }}" hreflang="en" class="px-2.5 py-1.5 rounded-full {% if D == 'en' %}bg-white shadow-sm text-slate-900{% else %}text-slate-500 hover:text-slate-900{% endif %}" title="English" {% if D == 'en' %}aria-current="true"{% endif %}>EN</a>
+        </div>
+        <a href="/dil/{{ 'tr' if D == 'en' else 'en' }}?next={{ buradan }}" translate="no" class="sm:hidden w-10 h-10 grid place-items-center rounded-full hover:bg-slate-100 text-xs font-bold text-slate-600"
+           title="{{ 'Türkçe' if D == 'en' else 'English' }}" aria-label="{{ 'Türkçe' if D == 'en' else 'English' }}">{{ 'TR' if D == 'en' else 'EN' }}</a>
         {% if request.state.user %}{# yalnız yönetici oturumu açıkken: müşteri görmez #}
         <a href="/titaniumcam/admin" class="hidden sm:grid w-10 h-10 place-items-center rounded-full hover:bg-violet-50 text-violet-700" title="Yönetim" aria-label="Yönetim">⚙️</a>
         {% endif %}
@@ -115,6 +125,7 @@
           {% if cust %}<a href="/magaza/siparislerim">Siparişlerim</a><a href="/magaza/cikis" class="text-slate-500">Çıkış</a>
           {% else %}<a href="/magaza/giris">Giriş yap</a><a href="/magaza/kayit">Üye ol</a>{% endif %}
           {% if request.state.user %}<a href="/titaniumcam/admin" class="text-violet-700">⚙️ Yönetim</a>{% endif %}
+          <span translate="no" class="ml-auto text-slate-500">🌐 <a href="/dil/tr?next={{ buradan }}" class="{% if D == 'tr' %}text-slate-900 font-semibold{% endif %}">Türkçe</a> · <a href="/dil/en?next={{ buradan }}" class="{% if D == 'en' %}text-slate-900 font-semibold{% endif %}">English</a></span>
         </div>
       </div>
     </div>
@@ -171,7 +182,8 @@
       <div><div class="font-semibold text-white mb-2">İletişim</div>
         <ul class="space-y-1.5">{% if F.telefon %}<li><a href="tel:{{ F.telefon|replace(' ', '') }}" class="hover:text-white">📞 {{ F.telefon }}</a></li>{% endif %}
           <li class="text-slate-400">{{ request.url.hostname }}</li>
-          <li><a href="/gizlilik" class="hover:text-white">Gizlilik</a> · <a href="/kosullar" class="hover:text-white">Koşullar</a></li></ul></div>
+          <li><a href="/gizlilik" class="hover:text-white">Gizlilik</a> · <a href="/kosullar" class="hover:text-white">Koşullar</a></li>
+          <li translate="no">🌐 <a href="/dil/tr?next={{ buradan }}" class="hover:text-white {% if D == 'tr' %}text-white{% endif %}">Türkçe</a> · <a href="/dil/en?next={{ buradan }}" class="hover:text-white {% if D == 'en' %}text-white{% endif %}">English</a></li></ul></div>
     </div>
     <div class="border-t border-slate-800 text-center text-xs text-slate-500 py-4">{{ F.ad }} · Online Kabin Tasarım &amp; Sipariş</div>
   </footer>

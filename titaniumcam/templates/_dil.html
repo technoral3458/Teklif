@@ -1,0 +1,2 @@
+{# İngilizce seçiliyse: sözlük + çevirici (başta, sayfa çizilmeden). Türkçede hiçbir şey eklenmez. #}
+{% if dil(request) == 'en' %}<script src="/static/dil_en.js?v={{ dil_surum() }}"></script><script src="/static/dil.js?v={{ dil_surum() }}"></script>{% endif %}

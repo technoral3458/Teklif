@@ -21,7 +21,7 @@ app = FastAPI(title="Online Sipariş Sistemi", lifespan=lifespan)
 
 # Giriş gerektirmeyen yollar. /magaza ve /kabin kendi müşteri oturumunu ('csession') içeride denetler.
 PUBLIC_PATHS = ("/login", "/logout", "/static", "/magaza", "/kabin", "/stand", "/koltuk",
-                "/api/titanium", "/gizlilik", "/kosullar")   # API: oturum değil Bearer anahtarı (routers/titanium_api.py)
+                "/api/titanium", "/gizlilik", "/kosullar", "/dil")   # API: oturum değil Bearer anahtarı (routers/titanium_api.py)
 
 
 @app.middleware("http")
@@ -101,10 +101,23 @@ else:
 import routers.auth_routes  # noqa: E402,F401
 import routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans, routers.stand, routers.kesim, routers.kartela, routers.ebat  # noqa: E402,F401
 from routers.kabin import firma_bilgisi  # noqa: E402
+import dil as dil_modul  # noqa: E402
 
 for _m in (routers.auth_routes, routers.magaza, routers.kabin, routers.titanium_api, routers.ayarlar, routers.acil_lisans,
            routers.stand, routers.kesim, routers.kartela, routers.ebat) + ((routers.koltuk,) if koltuk_router is not None else ()):
     _m.templates.env.globals["firma"] = firma_bilgisi
+    _m.templates.env.globals["dil"] = dil_modul.dil              # müşteri sitesi dili: "tr" | "en" (dil.py)
+    _m.templates.env.globals["dil_surum"] = dil_modul.surum
+
+
+@app.get("/dil/{kod}")
+async def dil_sec(kod: str, next: str = "/"):
+    """Dil seçimi: çerezi yazar, gelinen sayfaya döner."""
+    r = RedirectResponse(dil_modul.guvenli_hedef(next), status_code=303)
+    if kod in dil_modul.DILLER:
+        r.set_cookie(dil_modul.CEREZ, kod, max_age=365 * 86400, samesite="lax", path="/")
+    return r
+
 
 # Ana sayfa = mağaza (müşteri vitrini). Yönetim: /login → /titaniumcam/kabin
 from routers.magaza import magaza_home  # noqa: E402
