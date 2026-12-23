@@ -33,7 +33,8 @@
   {% set tasarla = [('/kabin/sifirdan', '◈', '3B dolap tasarla', 'Boş gövdeden başlayın, 3B izleyin'),
                     ('/magaza/ebat/yeni', '✂', 'Ölçüye kesim', 'Kesim listesi gir ya da Excel yükle'),
                     ('/magaza/parca', '▤', 'Kartelalı hızlı giriş', 'Renk seç, ölçü gir, sepete ekle'),
-                    ('/koltuk', '🛋', 'Koltuk tasarla', 'Fotoğraf ve ölçüden teklif')] + ([('/stand', '▦', 'Stand tasarla', 'Fuar standı alternatifleri')] if stand_acik else []) %}
+                    ('/koltuk', '🛋', 'Koltuk tasarla', 'Fotoğraf ve ölçüden teklif')] + ([('/stand', '▦', 'Stand tasarla', 'Fuar standı alternatifleri')] if stand_acik else []) +
+                   ([('/titaniumcam/torna', '◎', 'Torna', 'DXF kesitinden 3B, simülasyon, NC kodu · yalnız yönetici')] if request.state.user else []) %}{# torna: müşteri görmez #}
   <header class="sticky top-0 z-40 bg-white/85 backdrop-blur-xl border-b border-slate-200/70">
     <div class="max-w-7xl mx-auto px-4 h-16 flex items-center gap-2 lg:gap-5">
       <a href="/" class="font-extrabold text-2xl text-slate-900 whitespace-nowrap tracking-tight mr-1">

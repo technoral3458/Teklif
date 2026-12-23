@@ -244,6 +244,8 @@ def test_sayfalar(o):
     assert m.post("/titaniumcam/torna/yukle", files={"dosya": ("a.dxf", dxf(*MIL))}, follow_redirects=False).headers["location"].startswith("/login")
     s = y.get("/titaniumcam/torna").text
     assert "Henüz iş yok" in s and 'href="/titaniumcam/torna"' in s and "dil_en.js" not in s
+    # mağaza menüsünde yalnız yönetici oturumunda görünür; genel bakışta da yer alır
+    assert "/titaniumcam/torna" in y.get("/").text and "/titaniumcam/torna" not in m.get("/").text and "/titaniumcam/torna" in y.get("/titaniumcam/admin").text
     # bozuk dosya: kayıt açılmaz, neden gösterilir
     r = y.post("/titaniumcam/torna/yukle", files={"dosya": ("x.dxf", b"bu bir dxf degil\n")}, follow_redirects=True)
     assert "DXF" in r.text and not o["db"].query("SELECT id FROM torna_is")

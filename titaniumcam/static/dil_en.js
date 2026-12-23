@@ -1,6 +1,8 @@
 /* İngilizce sözlük (static/dil.js kullanır). s: tam metin → çeviri; p: [kalıp, çeviri] — ⟦1⟧ yakalanan değer, ⟦#1⟧ çevrilmiş değer.
    Anahtarlar Türkçe kaynak metindir (baştaki simge / sondaki noktalama olmadan). Olmayan metin Türkçe kalır. */
 window.DIL_SOZLUK = {s: {
+"Torna": "Lathe",
+"DXF kesitinden 3B, simülasyon, NC kodu · yalnız yönetici": "3D preview, simulation and NC code from a DXF section · admin only",
 "( ) { } % ; ve baştaki = + @ kullanılamaz": "( ) { } % ; and a leading = + @ are not allowed",
 "(2 tabureli)": "(with 2 stools)",
 "(bu derinliğe uyan tek ray)": "(the only slide that fits this depth)",
