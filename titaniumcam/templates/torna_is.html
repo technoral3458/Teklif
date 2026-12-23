@@ -1,0 +1,421 @@
+{% extends "base.html" %}
+{% block title %}{{ r.ad }} — Torna{% endblock %}
+{% macro sayi(k, etiket, birim='', adim='any', ipucu='') %}
+  <label class="block" {% if ipucu %}title="{{ ipucu }}"{% endif %}><span class="text-xs font-medium text-slate-500">{{ etiket }}{% if birim %} <span class="text-slate-400">({{ birim }})</span>{% endif %}</span>
+    <input type="number" step="{{ adim }}" data-a="{{ k }}" class="mt-1 w-full px-2.5 py-1.5 text-sm tabular-nums"></label>
+{% endmacro %}
+{% macro secim(k, etiket, secenekler, tur='') %}
+  <label class="block"><span class="text-xs font-medium text-slate-500">{{ etiket }}</span>
+    <select data-a="{{ k }}" {% if tur %}data-tur="{{ tur }}"{% endif %} class="mt-1 w-full px-2.5 py-1.5 text-sm">
+      {% for d, a in secenekler %}<option value="{{ d }}">{{ a }}</option>{% endfor %}</select></label>
+{% endmacro %}
+{% block content %}
+<a href="{{ taban }}" class="text-blue-600 text-sm">← Torna işleri</a>
+<div class="flex flex-wrap items-center gap-3 mt-1 mb-4">
+  <input id="ad" value="{{ r.ad }}" maxlength="60" aria-label="İş adı" class="text-xl font-bold px-3 py-1.5" style="width: min(100%, 26rem)">
+  <span class="text-xs text-slate-400">{{ r.dosya_ad }}</span>
+  <span id="durum" class="text-xs text-slate-500 ml-auto" aria-live="polite"></span>
+  <a href="{{ taban }}/{{ r.id }}/nc" id="ncIndir" class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-4 py-2 text-sm font-semibold">NC indir</a>
+</div>
+<div id="hata" class="hidden bg-red-50 text-red-700 rounded-lg px-4 py-2 mb-4 text-sm" role="alert"></div>
+<div id="uyarilar" class="space-y-2 mb-4"></div>
+
+<div class="grid lg:grid-cols-3 gap-4 items-start">
+  <div class="lg:col-span-2 space-y-4 min-w-0">
+    <!-- 3B -->
+    <section class="bg-white rounded-xl shadow overflow-hidden">
+      <div class="flex flex-wrap items-center gap-2 px-4 py-2.5 border-b">
+        <div class="inline-flex rounded-lg bg-slate-100 p-0.5 text-sm font-semibold" role="group" aria-label="Görünüm">
+          <button type="button" data-mod="parca" class="mod px-3 py-1 rounded-md">Parça</button>
+          <button type="button" data-mod="sim" class="mod px-3 py-1 rounded-md">Simülasyon</button>
+        </div>
+        <span id="carpma" class="hidden text-xs font-semibold bg-red-100 text-red-700 rounded-full px-2.5 py-1">Hızlı harekette takım malzemeye giriyor</span>
+        <span id="ozet3b" class="text-xs text-slate-500 ml-auto tabular-nums"></span>
+      </div>
+      <div id="v3" class="w-full bg-slate-100" style="height: 380px"></div>
+      <div id="simCubuk" class="hidden px-4 py-3 border-t space-y-2">
+        <div class="flex flex-wrap items-center gap-2 text-sm">
+          <button type="button" id="oynat" class="bg-slate-900 hover:bg-slate-800 text-white rounded-lg px-4 py-1.5 font-semibold w-28">▶ Oynat</button>
+          <button type="button" id="bastan" class="border border-slate-300 rounded-lg px-3 py-1.5 hover:border-emerald-500">Baştan</button>
+          <label class="flex items-center gap-1.5 text-xs text-slate-500">Hız
+            <select id="hiz" class="px-2 py-1 text-sm"><option value="1">1×</option><option value="5">5×</option><option value="20" selected>20×</option><option value="60">60×</option><option value="200">200×</option></select></label>
+          <span id="simSure" class="text-xs text-slate-500 tabular-nums ml-auto"></span>
+        </div>
+        <input type="range" id="simKay" min="0" max="1000" value="0" class="w-full" aria-label="Simülasyon konumu">
+        <div class="text-xs font-mono text-slate-600 truncate"><span class="text-slate-400" id="simSatirNo"></span> <span id="simSatir"></span></div>
+      </div>
+    </section>
+
+    <!-- 2B kesit -->
+    <section class="bg-white rounded-xl shadow p-4">
+      <div class="flex flex-wrap items-center gap-x-4 gap-y-1 mb-2 text-xs text-slate-600">
+        <h2 class="font-semibold text-sm text-slate-800 mr-auto">Kesit ve takım yolu</h2>
+        <label class="flex items-center gap-1.5"><input type="checkbox" id="gCizim" checked> Çizim</label>
+        <label class="flex items-center gap-1.5"><input type="checkbox" id="gYol" checked> Takım yolu</label>
+        <span class="flex items-center gap-1"><i class="inline-block w-4 border-t-2 border-blue-600"></i> kesme</span>
+        <span class="flex items-center gap-1"><i class="inline-block w-4 border-t-2 border-dashed border-red-500"></i> hızlı</span>
+      </div>
+      <svg id="s2" xmlns="http://www.w3.org/2000/svg" class="w-full bg-slate-50 rounded-lg" style="max-height: 340px" role="img" aria-label="Kesit çizimi ve takım yolu"></svg>
+      <p class="text-xs text-slate-500 mt-2">Sol: ayna · sağ: punta (serbest uç). Eksen: <span id="eksenKural" class="font-medium text-slate-700"></span></p>
+    </section>
+
+    <!-- NC -->
+    <section class="bg-white rounded-xl shadow p-4">
+      <div class="flex flex-wrap items-center gap-3 mb-2">
+        <h2 class="font-semibold text-sm">NC kodu</h2>
+        <span id="ncOzet" class="text-xs text-slate-500 tabular-nums"></span>
+        <button type="button" id="kopyala" class="ml-auto text-sm border border-slate-300 rounded-lg px-3 py-1 hover:border-emerald-500">Kopyala</button>
+      </div>
+      <textarea id="nc" readonly rows="14" spellcheck="false" class="w-full px-3 py-2 text-xs font-mono leading-5" aria-label="NC kodu"></textarea>
+      <p class="text-xs text-amber-700 bg-amber-50 rounded-lg px-3 py-2 mt-2">Kodun biçimi (başlık, eksen yönleri, çap / yarıçap) sağdaki "NC biçimi" ayarlarına göredir.
+        Yeni bir ayarla üretilen kodu makinede önce parçasız (kuru) çalıştırın.</p>
+    </section>
+  </div>
+
+  <!-- Ayarlar -->
+  <aside class="space-y-3 text-sm">
+    <section class="bg-white rounded-xl shadow p-4">
+      <h2 class="font-semibold text-sm mb-2">Özet</h2>
+      <dl id="ozet" class="grid grid-cols-2 gap-x-3 gap-y-1.5 text-sm"></dl>
+    </section>
+
+    <details class="bg-white rounded-xl shadow" open>
+      <summary class="px-4 py-3 font-semibold cursor-pointer">Çizim</summary>
+      <div class="px-4 pb-4 grid grid-cols-2 gap-2.5">
+        {{ secim('yon', 'Eksen yönü', [('oto', 'Otomatik'), ('yatay', 'Çizimde yatay'), ('dikey', 'Çizimde dikey')]) }}
+        {{ secim('birim', 'Çizim birimi', [('', 'Çizimdeki'), ('mm', 'mm'), ('cm', 'cm'), ('inch', 'inç'), ('m', 'm')]) }}
+        {{ secim('eksen', 'Eksenin yeri', [('oto', 'Otomatik'), ('sifir', 'Çizimin sıfır hizası'), ('alt', 'Alt kenar'), ('ust', 'Üst kenar'), ('orta', 'Orta (tam kesit)'), ('deger', 'Değer gir')]) }}
+        {{ sayi('eksen_deger', 'Eksen değeri', 'çizim birimi') }}
+        <label class="col-span-2 flex items-center gap-2"><input type="checkbox" data-a="ters"> Parçayı ters çevir (ayna ↔ punta)</label>
+        <div class="col-span-2"><div class="text-xs font-medium text-slate-500 mb-1">Katmanlar</div><div id="katmanlar" class="flex flex-wrap gap-x-3 gap-y-1 text-xs"></div></div>
+      </div>
+    </details>
+
+    <details class="bg-white rounded-xl shadow" open>
+      <summary class="px-4 py-3 font-semibold cursor-pointer">Kütük</summary>
+      <div class="px-4 pb-4 grid grid-cols-2 gap-2.5">
+        {{ sayi('kutuk_cap', 'Kütük çapı', 'mm · 0 = otomatik', 'any', 'Boş bırakılırsa en büyük çap + pay') }}
+        {{ sayi('kutuk_pay', 'Otomatik çap payı', 'mm') }}
+        {{ sayi('ayna_payi', 'Ayna payı', 'mm', 'any', 'Parçanın ucu ile ayna çeneleri arasındaki kütük boyu') }}
+      </div>
+    </details>
+
+    <details class="bg-white rounded-xl shadow" open>
+      <summary class="px-4 py-3 font-semibold cursor-pointer">Takım</summary>
+      <div class="px-4 pb-4 grid grid-cols-2 gap-2.5">
+        {{ sayi('uc_yaricap', 'Uç yarıçapı', 'mm') }}
+        <svg id="takimCiz" viewBox="-12 -16 24 18" class="row-span-2 w-full h-24 bg-slate-50 rounded-lg" role="img" aria-label="Takım ucu biçimi"></svg>
+        {{ sayi('yan_ayna', 'Yan açı · ayna tarafı', '°', 'any', 'Takımın yan kenarının dikeyden açısı; 0 = dik yan') }}
+        {{ sayi('yan_punta', 'Yan açı · punta tarafı', '°', 'any', 'Takımın yan kenarının dikeyden açısı; 0 = dik yan') }}
+        <p class="text-xs text-slate-500">Yan açı büyüdükçe takım dik omuzlara giremez; kalan pay uyarı olarak gösterilir.</p>
+      </div>
+    </details>
+
+    <details class="bg-white rounded-xl shadow">
+      <summary class="px-4 py-3 font-semibold cursor-pointer">Kesme</summary>
+      <div class="px-4 pb-4 grid grid-cols-2 gap-2.5">
+        {{ sayi('paso', 'Kaba paso', 'mm · yarıçapta') }}
+        {{ sayi('finis_pay', 'Finiş payı', 'mm · yarıçapta') }}
+        {{ sayi('ilerleme_kaba', 'İlerleme · kaba', 'F') }}
+        {{ sayi('ilerleme_finis', 'İlerleme · finiş', 'F') }}
+        {{ sayi('ilerleme_dalma', 'İlerleme · dalma', 'F') }}
+        {{ sayi('hizli', 'Hızlı hareket', 'mm/dk · süre hesabı') }}
+        {{ sayi('devir', 'Devir', 'S', '1') }}
+        {{ sayi('nokta_payi', 'Eğri hassasiyeti', 'mm') }}
+        {{ sayi('guvenli_x', 'Güvenli mesafe · çap yönü', 'mm') }}
+        {{ sayi('guvenli_z', 'Güvenli mesafe · boy yönü', 'mm') }}
+      </div>
+    </details>
+
+    <details class="bg-white rounded-xl shadow">
+      <summary class="px-4 py-3 font-semibold cursor-pointer">NC biçimi</summary>
+      <div class="px-4 pb-4 grid grid-cols-2 gap-2.5">
+        {{ secim('cap_modu', 'Radyal değer', [('1', 'Çap'), ('0', 'Yarıçap')], 'bool') }}
+        {{ secim('z_sifir', 'Boyuna sıfır', [('punta', 'Punta ucu (parça alnı)'), ('ayna', 'Ayna ucu')]) }}
+        {{ secim('harf_radyal', 'Radyal eksen harfi', [('X', 'X'), ('Y', 'Y'), ('Z', 'Z'), ('U', 'U')]) }}
+        {{ secim('harf_boyuna', 'Boyuna eksen harfi', [('Z', 'Z'), ('X', 'X'), ('Y', 'Y'), ('W', 'W')]) }}
+        {{ secim('x_yon', 'Radyal yön', [('1', '+ (eksenden dışarı)'), ('-1', '− (ters)')]) }}
+        {{ secim('z_yon', 'Boyuna yön', [('1', '+ (aynadan puntaya)'), ('-1', '− (ters)')]) }}
+        {{ sayi('ondalik', 'Ondalık basamak', '', '1') }}
+        <div class="space-y-1.5 pt-4">
+          <label class="flex items-center gap-2"><input type="checkbox" data-a="satir_no"> Satır numarası (N10…)</label>
+          <label class="flex items-center gap-2"><input type="checkbox" data-a="yorum"> Açıklama satırları</label>
+        </div>
+        <label class="col-span-2 block"><span class="text-xs font-medium text-slate-500">Başlık satırları <span class="text-slate-400">({devir} ve {ad} yerine değer yazılır)</span></span>
+          <textarea data-a="baslik" rows="4" spellcheck="false" class="mt-1 w-full px-2.5 py-1.5 text-xs font-mono"></textarea></label>
+        <label class="col-span-2 block"><span class="text-xs font-medium text-slate-500">Bitiş satırları</span>
+          <textarea data-a="bitis" rows="3" spellcheck="false" class="mt-1 w-full px-2.5 py-1.5 text-xs font-mono"></textarea></label>
+      </div>
+    </details>
+
+    <button type="button" id="varsayilan" class="w-full border border-slate-300 bg-white rounded-lg px-4 py-2 font-medium hover:border-emerald-500"
+            title="Kütük payı, takım, kesme ve NC biçimi yeni yüklenen işlerde bu değerlerle başlar">Takım, kesme ve NC ayarlarını varsayılan yap</button>
+  </aside>
+</div>
+{% endblock %}
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script>
+const IS = {{ r.id }}, TABAN = {{ taban|tojson }};
+let A = {{ ayar|tojson }}, D = null, istekNo = 0, zamanlayici = null, mod = 'parca';
+const $ = id => document.getElementById(id);
+const NS = 'http://www.w3.org/2000/svg';
+const sy = (v, n = 1) => Number(v).toLocaleString('tr-TR', {maximumFractionDigits: n});
+
+// ── form ──
+function formuDoldur() {
+  document.querySelectorAll('[data-a]').forEach(e => {
+    const v = A[e.dataset.a];
+    if (e.type === 'checkbox') e.checked = !!v;
+    else if (e.dataset.tur === 'bool') e.value = v ? '1' : '0';
+    else if (document.activeElement !== e) e.value = v;
+  });
+  $('varsayilan').disabled = false;
+}
+function formuOku() {
+  const a = {kapali_katmanlar: A.kapali_katmanlar || []};
+  document.querySelectorAll('[data-a]').forEach(e => {
+    a[e.dataset.a] = e.type === 'checkbox' ? e.checked : e.dataset.tur === 'bool' ? e.value === '1' : e.value;
+  });
+  return a;
+}
+function planla(ms = 450) { clearTimeout(zamanlayici); zamanlayici = setTimeout(() => hesapla(), ms); }
+document.querySelectorAll('[data-a]').forEach(e => e.addEventListener(e.tagName === 'SELECT' || e.type === 'checkbox' ? 'change' : 'input', () => planla()));
+$('ad').addEventListener('input', () => planla(700));
+$('varsayilan').addEventListener('click', () => hesapla({varsayilan: true}));
+
+async function hesapla(ek = {}) {
+  const no = ++istekNo;
+  $('durum').textContent = 'Hesaplanıyor…';
+  let r, j;
+  try {
+    r = await fetch(`${TABAN}/${IS}/hesapla`, {method: 'POST', headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ayar: formuOku(), ad: $('ad').value, kaydet: true, ...ek})});
+    j = await r.json();
+  } catch (e) { j = {hata: 'Sunucuya ulaşılamadı'}; }
+  if (no !== istekNo) return;
+  if (!r || !r.ok || j.hata) {
+    $('hata').textContent = j.hata || 'Hesaplanamadı'; $('hata').classList.remove('hidden'); $('durum').textContent = '';
+    return;
+  }
+  $('hata').classList.add('hidden');
+  D = j; A = j.ayar;
+  $('durum').textContent = ek.varsayilan ? 'Varsayılan olarak kaydedildi' : 'Kaydedildi';
+  formuDoldur(); goster();
+}
+
+// ── takım biçimi (sunucudaki torna.takim_bicimi ile aynı) ──
+function tb(dz) {
+  const r = A.uc_yaricap, b = (dz < 0 ? A.yan_ayna : A.yan_punta) * Math.PI / 180, d = Math.abs(dz);
+  const d0 = r * Math.cos(b), h0 = r * (1 - Math.sin(b));
+  if (d <= d0 + 1e-12) return r - Math.sqrt(Math.max(0, r * r - Math.min(d, r) ** 2));
+  return b > 1e-6 ? h0 + (d - d0) / Math.tan(b) : Infinity;
+}
+function pencere(aci, yuk) {            // takımın yuk yüksekliğine kadar kapladığı yan genişlik
+  const r = A.uc_yaricap, b = aci * Math.PI / 180;
+  return b > 1e-6 ? r * Math.cos(b) + Math.max(0, yuk - r * (1 - Math.sin(b))) * Math.tan(b) : r;
+}
+function takimHatti(yuk) {             // uç (0, 0)'da; [dz, yükseklik] noktaları
+  const wl = Math.max(0.15, pencere(A.yan_ayna, yuk)), wr = Math.max(0.15, pencere(A.yan_punta, yuk)), p = [];
+  for (let i = 0; i <= 40; i++) { const dz = -wl + (wl + wr) * i / 40; p.push([dz, Math.min(yuk, tb(dz))]); }
+  return p;
+}
+
+// ── özet, uyarılar ──
+function goster() {
+  const o = D.ozet;
+  $('ozet').innerHTML = [['Boy', sy(o.boy, 2) + ' mm'], ['En büyük çap', 'Ø ' + sy(o.cap, 2) + ' mm'], ['Kütük', 'Ø ' + sy(o.kutuk_cap, 2) + ' mm'],
+    ['Kaba paso', o.paso + ' seviye'], ['Takım yolu', sy(o.yol_m, 2) + ' m'], ['Tahmini süre', sy(o.sure_dk, 1) + ' dk'], ['NC satırı', sy(o.satir, 0)],
+    ['Ayna tarafı taşma', sy(o.ayna_tasma, 1) + ' mm'], ['Kalan pay (en çok)', sy(o.kalan, 2) + ' mm']].map(([a, b]) => `<dt class="text-slate-500">${a}</dt><dd class="font-semibold tabular-nums text-right">${b}</dd>`).join('');
+  const u = $('uyarilar'); u.textContent = '';
+  for (const m of D.uyarilar) { const d = document.createElement('div'); d.className = 'bg-amber-50 text-amber-800 rounded-lg px-4 py-2 text-sm'; d.textContent = m; u.appendChild(d); }
+  $('eksenKural').textContent = D.eksen_kural + (D.olcek !== 1 ? ` · birim ×${D.olcek}` : '');
+  $('nc').value = D.nc;
+  $('ncOzet').textContent = `${sy(o.satir, 0)} satır · yaklaşık ${sy(o.sure_dk, 1)} dk`;
+  const k = $('katmanlar'); k.textContent = '';
+  for (const [ad, n] of D.katmanlar) {
+    const l = document.createElement('label'); l.className = 'flex items-center gap-1';
+    const c = document.createElement('input'); c.type = 'checkbox'; c.checked = !(A.kapali_katmanlar || []).includes(ad);
+    c.addEventListener('change', () => { A.kapali_katmanlar = (A.kapali_katmanlar || []).filter(x => x !== ad).concat(c.checked ? [] : [ad]); planla(100); });
+    l.append(c, document.createTextNode(` ${ad} (${n})`)); k.appendChild(l);
+  }
+  const th = takimHatti(14);
+  $('takimCiz').innerHTML = `<path d="M${th.map(p => p[0].toFixed(2) + ' ' + (-p[1]).toFixed(2)).join('L')}L${th[th.length - 1][0].toFixed(2)} -16L${th[0][0].toFixed(2)} -16Z" fill="#475569"/>
+    <line x1="-12" y1="0" x2="12" y2="0" stroke="#059669" stroke-width=".25"/><text x="-11.5" y="1.6" font-size="1.6" fill="#64748b">ayna</text><text x="7.5" y="1.6" font-size="1.6" fill="#64748b">punta</text>`;
+  ciz2b(); simKur(); kur3b();
+}
+
+// ── 2B kesit ──
+function ciz2b() {
+  const s = $('s2'), ap = A.ayna_payi, y = D.guvenli_r + 4, x0 = -ap - 8, x1 = D.boy + A.guvenli_z + 6;
+  s.setAttribute('viewBox', `${x0} ${-y} ${x1 - x0} ${2 * y}`);
+  const yol = p => 'M' + p.map(q => q[0] + ' ' + (-q[1])).join('L');
+  const P = D.profil, son = P[P.length - 1], R = D.kutuk_r;
+  let h = `<rect x="${-ap - 8}" y="${-y + 2}" width="8" height="${2 * y - 4}" fill="#94a3b8"/>
+    <rect x="${-ap}" y="${-R}" width="${ap + D.boy}" height="${2 * R}" fill="#fef3c7" fill-opacity=".45" stroke="#d6b97b" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"/>
+    <path d="M${P[0][0]} 0L${P.map(q => q[0] + ' ' + (-q[1])).join('L')}L${son[0]} 0L${[...P].reverse().map(q => q[0] + ' ' + q[1]).join('L')}Z" fill="#e2c391"/>
+    <path d="${yol(P)}" fill="none" stroke="#047857" stroke-width="2" vector-effect="non-scaling-stroke"/>`;
+  if ($('gCizim').checked) h += D.egriler.map(e => `<path d="${yol(e.nokta)}" fill="none" stroke="${e.eksen ? '#0ea5e9' : '#64748b'}" stroke-width="1" ${e.eksen ? 'stroke-dasharray="8 3 2 3"' : ''} vector-effect="non-scaling-stroke" opacity=".7"/>`).join('');
+  h += `<line x1="${x0}" y1="0" x2="${x1}" y2="0" stroke="#0f172a" stroke-width="1" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke" opacity=".5"/>`;
+  if ($('gYol').checked) {
+    let kes = '', hiz = '';
+    const M = D.hareketler;
+    for (let i = 1; i < M.length; i++) { const d = `M${M[i - 1][1]} ${-M[i - 1][2]}L${M[i][1]} ${-M[i][2]}`; if (M[i][0]) kes += d; else hiz += d; }
+    h += `<path d="${hiz}" fill="none" stroke="#ef4444" stroke-width="1" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" opacity=".75"/>
+      <path d="${kes}" fill="none" stroke="#2563eb" stroke-width="1" vector-effect="non-scaling-stroke" opacity=".85"/>`;
+  }
+  s.innerHTML = h;
+}
+$('gCizim').addEventListener('change', ciz2b); $('gYol').addEventListener('change', ciz2b);
+
+// ── simülasyon: kütük yarıçap dizisi üzerinde takım biçimiyle keser ──
+const SIM = {S: null, N: 0, h: 0, T: [], t: 0, i: 0, oynuyor: false, kirli: true, carpma: false, konum: [0, 0], wl: 0, wr: 0};
+function simKur() {
+  const M = D.hareketler;
+  SIM.N = Math.min(1000, Math.max(200, Math.round(D.boy / 0.25))); SIM.h = D.boy / SIM.N;
+  SIM.S = new Float32Array(SIM.N + 1).fill(D.kutuk_r);
+  SIM.T = [0];
+  for (let i = 1; i < M.length; i++) SIM.T.push(SIM.T[i - 1] + Math.hypot(M[i][1] - M[i - 1][1], M[i][2] - M[i - 1][2]) / M[i][3]);
+  SIM.t = 0; SIM.i = 0; SIM.carpma = false; SIM.kirli = true; SIM.konum = [M[0][1], M[0][2]];
+  SIM.wl = Math.min(D.boy, pencere(A.yan_ayna, D.kutuk_r)); SIM.wr = Math.min(D.boy, pencere(A.yan_punta, D.kutuk_r));
+  $('carpma').classList.add('hidden'); simYaz();
+}
+function kes(z, x, g) {
+  const S = SIM.S, h = SIM.h, j0 = Math.max(0, Math.ceil((z - SIM.wl) / h)), j1 = Math.min(SIM.N, Math.floor((z + SIM.wr) / h));
+  for (let j = j0; j <= j1; j++) {
+    const v = x + tb(j * h - z);
+    if (v < S[j]) { if (g) S[j] = v; else if (v < S[j] - 0.05) SIM.carpma = true; }
+  }
+}
+function simIlerle(t1) {
+  const M = D.hareketler, T = SIM.T;
+  t1 = Math.min(t1, T[T.length - 1]);
+  while (SIM.i < M.length - 1) {
+    const a = M[SIM.i], b = M[SIM.i + 1], ta = T[SIM.i], tz = T[SIM.i + 1], son = Math.min(t1, tz), sure = tz - ta || 1;
+    const u0 = (SIM.t - ta) / sure, u1 = (son - ta) / sure, boy = Math.hypot(b[1] - a[1], b[2] - a[2]);
+    const adim = Math.max(1, Math.ceil(boy * (u1 - u0) / 0.2));
+    for (let k = 1; k <= adim; k++) { const u = u0 + (u1 - u0) * k / adim; kes(a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u, b[0]); }
+    SIM.konum = [a[1] + (b[1] - a[1]) * u1, a[2] + (b[2] - a[2]) * u1]; SIM.t = son;
+    if (t1 < tz) break;
+    SIM.i++;
+  }
+  SIM.t = t1; SIM.kirli = true;
+  if (SIM.carpma) $('carpma').classList.remove('hidden');
+}
+function simGit(t) { if (t < SIM.t) simKur(); simIlerle(t); simYaz(); }
+const dk = t => { const s = Math.round(t * 60); return Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); };
+function simYaz() {
+  const top = SIM.T[SIM.T.length - 1] || 1, M = D.hareketler, satirlar = D.nc.split('\n'), n = M[Math.min(SIM.i + 1, M.length - 1)][4];
+  $('simSure').textContent = dk(SIM.t) + ' / ' + dk(top);
+  if (document.activeElement !== $('simKay')) $('simKay').value = Math.round(SIM.t / top * 1000);
+  $('simSatirNo').textContent = (n + 1) + '.'; $('simSatir').textContent = satirlar[n] || '';
+  $('oynat').textContent = SIM.oynuyor ? '⏸ Duraklat' : '▶ Oynat';
+}
+$('oynat').addEventListener('click', () => {
+  if (!D) return;
+  if (!SIM.oynuyor && SIM.t >= SIM.T[SIM.T.length - 1] - 1e-9) simKur();
+  SIM.oynuyor = !SIM.oynuyor; simYaz();
+});
+$('bastan').addEventListener('click', () => { if (D) { SIM.oynuyor = false; simKur(); } });
+$('simKay').addEventListener('input', e => { if (D) { SIM.oynuyor = false; simGit(e.target.value / 1000 * SIM.T[SIM.T.length - 1]); } });
+
+// ── 3B ──
+const G3 = {};
+function donerGrup(nokta, malzeme, dilim) {
+  // [z, r] noktaları eksen etrafında döndürür; keskin köşede yüzeyi böler (omuzlar yumuşamasın)
+  const grup = new THREE.Group();
+  let zincir = [];
+  const bitir = () => { if (zincir.length > 1) grup.add(new THREE.Mesh(new THREE.LatheGeometry(zincir, dilim), malzeme)); };
+  for (const q of nokta) {
+    const p = new THREE.Vector2(Math.max(q[1], 0.001), q[0]);
+    if (zincir.length >= 2) {
+      const a = zincir[zincir.length - 2], b = zincir[zincir.length - 1];
+      let fark = Math.abs(Math.atan2(p.y - b.y, p.x - b.x) - Math.atan2(b.y - a.y, b.x - a.x));
+      if (fark > Math.PI) fark = 2 * Math.PI - fark;
+      if (fark > 0.5) { bitir(); zincir = [b]; }
+    }
+    if (!zincir.length || zincir[zincir.length - 1].distanceToSquared(p) > 1e-10) zincir.push(p);
+  }
+  bitir();
+  grup.rotation.z = -Math.PI / 2;        // dönme ekseni → dünya X'i (z = 0 ayna, + punta)
+  return grup;
+}
+function bosalt(g) { if (!g) return; g.traverse(o => { if (o.geometry) o.geometry.dispose(); }); G3.sahne.remove(g); }
+function kur3b() {
+  const kap = $('v3');
+  if (!window.THREE) { kap.innerHTML = '<div class="h-full grid place-items-center text-sm text-slate-500 px-6 text-center">3B görünüm yüklenemedi (three.js kitaplığına ulaşılamıyor). Kesit ve NC kodu aşağıda.</div>'; return; }
+  if (!G3.sahne) {
+    G3.sahne = new THREE.Scene(); G3.sahne.background = new THREE.Color(0xeef2f6);
+    G3.kamera = new THREE.PerspectiveCamera(32, kap.clientWidth / kap.clientHeight, 1, 20000);
+    G3.cizer = new THREE.WebGLRenderer({antialias: true, preserveDrawingBuffer: true}); G3.cizer.setPixelRatio(Math.min(devicePixelRatio, 2));
+    G3.cizer.setSize(kap.clientWidth, kap.clientHeight); kap.appendChild(G3.cizer.domElement);
+    G3.sahne.add(new THREE.HemisphereLight(0xffffff, 0x8794a8, 0.6));
+    const isik = new THREE.DirectionalLight(0xffffff, 0.55); isik.position.set(0.4, 1, 0.8); G3.sahne.add(isik);
+    G3.kontrol = new THREE.OrbitControls(G3.kamera, G3.cizer.domElement); G3.kontrol.enableDamping = true;
+    G3.mParca = new THREE.MeshStandardMaterial({color: 0xcfa870, roughness: 0.62, metalness: 0.05, side: THREE.DoubleSide});
+    G3.mKutuk = new THREE.MeshStandardMaterial({color: 0xd9b57f, roughness: 0.8, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false});
+    G3.mSim = new THREE.MeshStandardMaterial({color: 0xd2ab73, roughness: 0.7, metalness: 0.05, side: THREE.DoubleSide});
+    G3.mMetal = new THREE.MeshStandardMaterial({color: 0x64748b, roughness: 0.45, metalness: 0.6});
+    G3.mTakim = new THREE.MeshStandardMaterial({color: 0x1e293b, roughness: 0.4, metalness: 0.5});
+    new ResizeObserver(() => { G3.kamera.aspect = kap.clientWidth / kap.clientHeight; G3.kamera.updateProjectionMatrix(); G3.cizer.setSize(kap.clientWidth, kap.clientHeight); }).observe(kap);
+    let once = performance.now();
+    (function dongu(simdi) {
+      requestAnimationFrame(dongu);
+      const dt = Math.min(0.1, (simdi - once) / 1000 || 0); once = simdi;
+      if (D && SIM.oynuyor) {
+        simIlerle(SIM.t + dt / 60 * +$('hiz').value);
+        if (SIM.t >= SIM.T[SIM.T.length - 1] - 1e-9) SIM.oynuyor = false;
+        simYaz();
+      }
+      if (D && mod === 'sim' && SIM.kirli) simCiz();
+      G3.kontrol.update(); G3.cizer.render(G3.sahne, G3.kamera);
+    })(once);
+    G3.ilk = true;
+  }
+  const P = D.profil, son = P[P.length - 1], R = D.kutuk_r, ap = A.ayna_payi;
+  bosalt(G3.parca); bosalt(G3.kutuk); bosalt(G3.ayna); bosalt(G3.takim);
+  G3.parca = donerGrup([[P[0][0], 0], ...P, [son[0], 0]], G3.mParca, 96);
+  G3.kutuk = donerGrup([[-ap, 0], [-ap, R], [D.boy, R], [D.boy, 0]], G3.mKutuk, 64);
+  const ar = Math.max(R * 1.7, R + 18);
+  G3.ayna = donerGrup([[-ap - 34, 0], [-ap - 34, ar], [-ap - 6, ar], [-ap - 6, ar * 0.72], [-ap, ar * 0.72], [-ap, 0]], G3.mMetal, 48);
+  // takım: uç biçimi + gövde, kesit düzleminde (dünya XY), 4 mm kalınlık
+  const th = takimHatti(12), sekil = new THREE.Shape();
+  th.forEach((p, i) => i ? sekil.lineTo(p[0], p[1]) : sekil.moveTo(p[0], p[1]));
+  const gw = Math.max(5, th[th.length - 1][0], -th[0][0]);
+  sekil.lineTo(th[th.length - 1][0], 14); sekil.lineTo(gw, 14); sekil.lineTo(gw, 60); sekil.lineTo(-gw, 60); sekil.lineTo(-gw, 14); sekil.lineTo(th[0][0], 14); sekil.closePath();
+  G3.takim = new THREE.Mesh(new THREE.ExtrudeGeometry(sekil, {depth: 4, bevelEnabled: false}), G3.mTakim);
+  G3.takim.geometry.translate(0, 0, -2);
+  G3.sahne.add(G3.parca, G3.kutuk, G3.ayna, G3.takim);
+  if (G3.ilk || Math.abs((G3.boy || 0) - D.boy) > 1) {
+    const u = Math.max(D.boy + ap, 5 * R) * 1.15, m = (D.boy - ap) / 2;
+    G3.kamera.position.set(m + u * 0.35, u * 0.5, u * 1.05); G3.kontrol.target.set(m, 0, 0); G3.ilk = false; G3.boy = D.boy;
+  }
+  $('ozet3b').textContent = `${sy(D.boy, 1)} × Ø ${sy(D.cap, 1)} mm`;
+  SIM.kirli = true; modUygula();
+}
+function simCiz() {
+  SIM.kirli = false;
+  bosalt(G3.sim);
+  const n = [[-A.ayna_payi, 0], [-A.ayna_payi, D.kutuk_r], [0, D.kutuk_r]];
+  for (let j = 0; j <= SIM.N; j++) n.push([j * SIM.h, SIM.S[j]]);
+  n.push([D.boy, 0]);
+  G3.sim = donerGrup(n, G3.mSim, 64); G3.sahne.add(G3.sim);
+  G3.takim.position.set(SIM.konum[0], SIM.konum[1], 0);
+}
+function modUygula() {
+  document.querySelectorAll('.mod').forEach(b => { const s = b.dataset.mod === mod; b.classList.toggle('bg-white', s); b.classList.toggle('shadow-sm', s); b.classList.toggle('text-slate-500', !s); b.setAttribute('aria-pressed', s); });
+  $('simCubuk').classList.toggle('hidden', mod !== 'sim');
+  if (!G3.sahne || !D) return;
+  G3.parca.visible = G3.kutuk.visible = mod === 'parca';
+  G3.takim.visible = mod === 'sim';
+  if (mod === 'sim') SIM.kirli = true; else { bosalt(G3.sim); G3.sim = null; SIM.oynuyor = false; simYaz(); }
+}
+document.querySelectorAll('.mod').forEach(b => b.addEventListener('click', () => { mod = b.dataset.mod; modUygula(); }));
+$('kopyala').addEventListener('click', async () => {
+  try { await navigator.clipboard.writeText($('nc').value); } catch (e) { $('nc').select(); document.execCommand('copy'); }
+  $('kopyala').textContent = 'Kopyalandı'; setTimeout(() => $('kopyala').textContent = 'Kopyala', 1500);
+});
+formuDoldur(); modUygula(); hesapla();
+</script>
+{% endblock %}

@@ -324,6 +324,17 @@ CREATE TABLE IF NOT EXISTS cabinet_order_lines (
     note TEXT DEFAULT '',
     ozet_json TEXT DEFAULT '{}'
 );
+-- Torna: yüklenen DXF kesiti ve o işin ayarları (routers/torna.py)
+CREATE TABLE IF NOT EXISTS torna_is (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    ad TEXT NOT NULL,
+    dosya_ad TEXT DEFAULT '',
+    dxf BLOB NOT NULL,                 -- yüklenen çizim (ASCII DXF)
+    ayar_json TEXT DEFAULT '{}',
+    ozet_json TEXT DEFAULT '{}',       -- liste için: boy, çap, satır sayısı, süre
+    olusturma TEXT DEFAULT (datetime('now','localtime')),
+    guncelleme TEXT DEFAULT (datetime('now','localtime'))
+);
 """
 
 # Mevcut veritabanlarına sonradan eklenen kolonlar (idempotent).

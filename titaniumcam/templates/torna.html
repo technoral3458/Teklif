@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Torna{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-1">Torna</h1>
+<p class="text-slate-500 mb-4 max-w-3xl text-sm">Parçanın kesitini DXF olarak yükleyin. Yazılım dönme eksenini ve profili bulur, parçayı 3B gösterir,
+  takım yolunu simülasyonda çalıştırır ve torna için NC kodunu üretir.</p>
+{% if mesaj %}<div class="bg-emerald-50 text-emerald-800 rounded-lg px-4 py-2 mb-4 text-sm">{{ mesaj }}</div>{% endif %}
+{% if hata %}<div class="bg-red-50 text-red-700 rounded-lg px-4 py-2 mb-4 text-sm" role="alert">{{ hata }}</div>{% endif %}
+
+<form method="post" action="/titaniumcam/torna/yukle" enctype="multipart/form-data" class="bg-white rounded-xl shadow p-5 mb-6 grid md:grid-cols-5 gap-4 items-end text-sm"
+      onsubmit="this.querySelector('button').disabled=true">
+  <label class="md:col-span-2 block">Kesit çizimi <span class="text-slate-400">(ASCII DXF · en çok 5 MB)</span>
+    <input type="file" name="dosya" accept=".dxf" required class="mt-1 block w-full border rounded-lg px-3 py-2 bg-white"></label>
+  <label class="md:col-span-2 block">İş adı <span class="text-slate-400">(boşsa dosya adı)</span>
+    <input name="ad" maxlength="60" placeholder="ör. Masa ayağı 72 cm" class="mt-1 w-full px-3 py-2"></label>
+  <button class="bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg px-6 py-2.5 font-semibold">Yükle ve aç</button>
+  <p class="md:col-span-5 text-xs text-slate-500">Çizimde parçanın dış hattı yeterlidir: yarım kesit, tam kesit ya da kapalı kontur olabilir; eksen çizgisi varsa kullanılır.
+    Çizgi, yay, çoklu çizgi, eğri (spline) ve elips okunur; yazı, ölçü ve bloklar okunmaz.</p>
+</form>
+
+<h2 class="font-semibold text-lg mb-2">İşler</h2>
+{% if isler %}
+<div class="bg-white rounded-xl shadow overflow-x-auto">
+  <table class="w-full text-sm">
+    <thead class="text-left text-xs uppercase tracking-wide text-slate-500 border-b">
+      <tr><th class="px-4 py-2.5">İş</th><th class="px-4 py-2.5">Boy</th><th class="px-4 py-2.5">En büyük çap</th><th class="px-4 py-2.5">NC satırı</th><th class="px-4 py-2.5">Süre</th><th class="px-4 py-2.5">Güncelleme</th><th class="px-4 py-2.5"></th></tr>
+    </thead>
+    <tbody class="divide-y">
+      {% for r in isler %}
+      <tr class="hover:bg-slate-50">
+        <td class="px-4 py-2.5"><a href="/titaniumcam/torna/{{ r.id }}" class="font-semibold text-emerald-700 hover:underline">{{ r.ad }}</a>
+          <div class="text-xs text-slate-400">{{ r.dosya_ad }}</div></td>
+        <td class="px-4 py-2.5 tabular-nums">{{ '%g'|format(r.ozet.boy) if r.ozet.boy else '—' }} mm</td>
+        <td class="px-4 py-2.5 tabular-nums">Ø {{ '%g'|format(r.ozet.cap) if r.ozet.cap else '—' }} mm</td>
+        <td class="px-4 py-2.5 tabular-nums">{{ r.ozet.satir or '—' }}</td>
+        <td class="px-4 py-2.5 tabular-nums">{{ '%.1f'|format(r.ozet.sure_dk) if r.ozet.sure_dk else '—' }} dk</td>
+        <td class="px-4 py-2.5 text-slate-500 whitespace-nowrap">{{ r.guncelleme[:16] }}</td>
+        <td class="px-4 py-2.5 text-right whitespace-nowrap">
+          <a href="/titaniumcam/torna/{{ r.id }}/nc" class="text-blue-600 hover:underline mr-3">NC indir</a>
+          <form method="post" action="/titaniumcam/torna/{{ r.id }}/sil" class="inline" onsubmit="return confirm('{{ r.ad|replace("'", '')|replace('"', '') }} silinsin mi?')">
+            <button class="text-slate-400 hover:text-red-600">Sil</button></form></td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% else %}
+<div class="bg-white rounded-xl shadow p-8 text-center text-slate-500 text-sm">Henüz iş yok. Yukarıdan bir DXF kesiti yükleyin.</div>
+{% endif %}
+{% endblock %}
